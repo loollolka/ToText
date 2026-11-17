@@ -1,0 +1,30 @@
+[project]
+name = "vtekst"
+version = "0.1.0"
+description = "Аудио, видео и документы — в текст. Работает локально, без сервера."
+requires-python = ">=3.12"
+dependencies = [
+    "faster-whisper>=1.2",
+    "sherpa-onnx>=2.0",
+    "pyside6-essentials>=6.8",
+    "pyside6-addons>=6.8",  # проигрыватель (QtMultimedia)
+    "numpy>=2",
+    # 12.9.3+ публикуется без сборки под Windows, поэтому верхняя граница
+    "nvidia-cublas-cu12>=12,<12.9.3",
+    "nvidia-cudnn-cu12>=9,<10",
+    "pypdfium2>=4",
+    "python-docx>=1.1",
+    "python-pptx>=1.0",
+    "openpyxl>=3.1",
+    "striprtf>=0.0.26",
+    "charset-normalizer>=3",
+    "yt-dlp[default]>=2026.10.26",  # скачивание по ссылкам (YouTube и другие сайты)
+    "deno>=2.5",  # движок JavaScript, без которого YouTube отдаёт не все форматы
+]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.uv]
+package = false
+environments = ["sys_platform == 'win32' and platform_machine == 'AMD64'"]
