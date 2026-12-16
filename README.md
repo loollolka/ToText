@@ -29,7 +29,7 @@
 2. Скачай программу. С Git:
 
    ```
-   git clone https://github.com/loollolka/v-tekst.git "D:\Программы\V-Tekst"
+   git clone https://github.com/loollolka/ToText.git "D:\Программы\V-Tekst"
    ```
 
    Без Git: на странице репозитория нажми **Code → Download ZIP** и распакуй архив в любую постоянную папку.
