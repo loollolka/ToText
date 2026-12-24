@@ -111,8 +111,8 @@ def _run(state: _State, p: Params, floor: int, auto: bool) -> None:
         allowed[:, drop] = -np.inf
 
     # 2. Короткие остатки отдаём самому похожему говорящему. В длинной записи
-    # «коротким» считается и то, что меньше 3% всей речи: на настоящих
-    # совещаниях так выглядят смех, междометия и перебивания.
+    # «коротким» считается и то, что меньше 3% всей речи: так выглядят
+    # смех, междометия и перебивания.
     limit = max(p.absorb_below, 0.03 * float(state.duration[state.alive].sum()))
     while state.count > floor:
         moved = False

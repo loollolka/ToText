@@ -1,5 +1,3 @@
-"""«В текст» — аудио, видео и документы в текст, локально."""
+"""ToText: audio, video, links and documents into text, on your own PC."""
 
-__version__ = "0.1.0"
-
-APP_TITLE = "В текст"
+__version__ = "0.2.0"  # the same as in pyproject.toml

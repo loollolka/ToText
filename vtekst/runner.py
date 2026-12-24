@@ -10,6 +10,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QIODevice, QObject, QProcess, QProcessEnvironment, Signal
 
+from .i18n import ENVIRONMENT, T, language
 from .paths import PROJECT_DIR, downloads_dir, log_dir, tmp_dir
 from .procio import die_with_us, python_executable
 
@@ -94,7 +95,7 @@ class Runner(QObject):
         try:
             self._queue_file.write_text(data, encoding="utf-8")
         except OSError as exc:
-            log.warning("не удалось обновить очередь: %s", exc)
+            log.warning("the queue file could not be updated: %s", exc)
         temporary.unlink(missing_ok=True)
 
     def _start(self) -> None:
@@ -104,6 +105,7 @@ class Runner(QObject):
         process.setWorkingDirectory(str(PROJECT_DIR))
         environment = QProcessEnvironment.systemEnvironment()
         environment.insert("PYTHONUTF8", "1")
+        environment.insert(ENVIRONMENT, language())  # сообщения — на языке окна
         process.setProcessEnvironment(environment)
         process.setStandardErrorFile(
             str(log_dir() / "worker.log"), QIODevice.OpenModeFlag.Append
@@ -169,7 +171,7 @@ class Runner(QObject):
             if kind == "done":
                 self.finished.emit(job_id, event["result"])
             else:
-                self.failed.emit(job_id, event.get("message", "Ошибка"))
+                self.failed.emit(job_id, event.get("message", T("Ошибка", "Error")))
 
     def _ended(self, *_args) -> None:
         process, self._process = self._process, None
@@ -185,8 +187,10 @@ class Runner(QObject):
             self._write_queue()
             self.failed.emit(
                 crashed,
-                "Обработка прервалась неожиданно. Чаще всего не хватает памяти: "
-                "закройте тяжёлые программы или выберите качество «Быстро»",
+                T("Обработка прервалась неожиданно. Чаще всего не хватает памяти: "
+                  "закройте тяжёлые программы или выберите качество «Быстро»",
+                  "The conversion stopped unexpectedly. Most often there is not enough memory: "
+                  "close heavy programs or choose the Fast quality"),
             )
         if self._jobs:
             self._start()  # задания добавили, пока обработчик завершался
@@ -198,7 +202,9 @@ class Runner(QObject):
             self._process = None
             failed, self._jobs = self._jobs, []
             for job in failed:
-                self.failed.emit(job["id"], "Не удалось запустить обработчик")
+                self.failed.emit(job["id"], T(
+                    "Не удалось запустить обработчик", "The background process could not be started"
+                ))
             self.idle.emit()
 
 

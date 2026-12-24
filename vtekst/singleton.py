@@ -7,13 +7,14 @@
 from __future__ import annotations
 
 import getpass
+import hashlib
 import json
 import time
 
 from PySide6.QtCore import QLockFile, QObject, Signal
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 
-from .paths import app_dir
+from .paths import app_dir, custom_data
 
 
 class SingleInstance(QObject):
@@ -22,6 +23,8 @@ class SingleInstance(QObject):
     def __init__(self, parent: QObject | None = None):
         super().__init__(parent)
         self._name = f"vtekst-{getpass.getuser()}"
+        if custom_data():  # проверочная копия не должна перехватывать файлы обычной
+            self._name += "-" + hashlib.sha256(str(app_dir()).lower().encode("utf-8")).hexdigest()[:12]
         self._lock = QLockFile(str(app_dir() / "instance.lock"))
         self._lock.setStaleLockTime(0)  # замок снимается, только когда процесс умер
         self._server: QLocalServer | None = None

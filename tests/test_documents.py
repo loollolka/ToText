@@ -1,4 +1,3 @@
-import os
 import zipfile
 
 import pytest
@@ -143,16 +142,6 @@ def test_epub_follows_reading_order(tmp_path):
     assert extract_text(path)[0] == f"Начало\n\n{PHRASE}\n"
 
 
-@pytest.fixture(scope="module")
-def qt_app():
-    # Обычная платформа, не offscreen: в offscreen у Qt нет шрифтов, и текст
-    # попадает в PDF кривыми — извлекать было бы нечего.
-    os.environ.pop("QT_QPA_PLATFORM", None)
-    from PySide6.QtGui import QGuiApplication
-
-    yield QGuiApplication.instance() or QGuiApplication([])
-
-
 def _make_pdf(path, pages):
     from PySide6.QtGui import QFont, QPainter, QPdfWriter
 
@@ -167,7 +156,7 @@ def _make_pdf(path, pages):
     painter.end()
 
 
-def test_pdf_with_cyrillic(tmp_path, qt_app):
+def test_pdf_with_cyrillic(tmp_path, application):
     path = tmp_path / "doc.pdf"
     _make_pdf(path, ["Первая страница", PHRASE])
     text, note = extract_text(path)
@@ -175,7 +164,7 @@ def test_pdf_with_cyrillic(tmp_path, qt_app):
     assert text == f"Первая страница\n\n{PHRASE}\n"
 
 
-def test_pdf_reports_pages_without_text(tmp_path, qt_app):
+def test_pdf_reports_pages_without_text(tmp_path, application):
     path = tmp_path / "mixed.pdf"
     _make_pdf(path, ["Есть текст на странице", ""])
     text, note = extract_text(path)
@@ -183,7 +172,7 @@ def test_pdf_reports_pages_without_text(tmp_path, qt_app):
     assert note == "Страниц без текста: 1 из 2 — похоже, это сканы"
 
 
-def test_pdf_without_any_text_is_an_error(tmp_path, qt_app):
+def test_pdf_without_any_text_is_an_error(tmp_path, application):
     path = tmp_path / "scan.pdf"
     _make_pdf(path, ["", ""])
     with pytest.raises(DocumentError, match="скан"):

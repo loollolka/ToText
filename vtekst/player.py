@@ -11,13 +11,15 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QSlider, QStyle, QWidget
 
 from . import theme
 from .formats import clock
+from .i18n import T
 from .widgets import button, menu as styled_menu
 
 RATES = (0.5, 0.75, 1.0, 1.25, 1.5, 2.0)
 
 
 def rate_label(rate: float) -> str:
-    return f"{rate:g}".replace(".", ",") + "×"
+    text = f"{rate:g}"
+    return T(text.replace(".", ","), text) + "×"
 
 
 class _SeekSlider(QSlider):
@@ -54,7 +56,7 @@ class PlayerBar(QWidget):
 
         self.play_button = button(variant="ghost")
         self.play_button.setFixedSize(32, 32)
-        self.play_button.setToolTip("Слушать или пауза (пробел)")
+        self.play_button.setToolTip(T("Слушать или пауза (пробел)", "Play or pause (space)"))
         self.play_button.clicked.connect(self.toggle)
 
         self.slider = _SeekSlider(Qt.Orientation.Horizontal)
@@ -74,7 +76,7 @@ class PlayerBar(QWidget):
         self.time.setMinimumWidth(widest + 4)
 
         self.rate_button = button(rate_label(1.0), "text")
-        self.rate_button.setToolTip("Скорость")
+        self.rate_button.setToolTip(T("Скорость", "Speed"))
         self.rate_button.clicked.connect(self._choose_rate)
 
         layout = QHBoxLayout(self)
@@ -212,7 +214,7 @@ class PlayerBar(QWidget):
 
     def _on_error(self, _error, message: str) -> None:
         self.play_button.setEnabled(False)
-        self.time.setText("Не удалось воспроизвести")
+        self.time.setText(T("Не удалось воспроизвести", "Cannot be played"))
         self.time.setToolTip(message or "")
         self._update_icon()
 

@@ -2,17 +2,18 @@
 
 from __future__ import annotations
 
-import importlib.util
+import ctypes.util
 import os
 import subprocess
-from pathlib import Path
 from typing import Callable
 
 import numpy as np
 
 from . import models
 from .audio import SAMPLE_RATE
+from .i18n import T
 from .merge import Word
+from .runtime import nvidia_folders
 
 _dlls_added = False
 
@@ -23,18 +24,24 @@ def _add_cuda_dlls() -> None:
     if _dlls_added or os.name != "nt":
         return
     _dlls_added = True
-    spec = importlib.util.find_spec("nvidia")
-    if spec is None or not spec.submodule_search_locations:
-        return
-    for root in spec.submodule_search_locations:
-        for folder in Path(root).glob("*/bin"):
-            if folder.is_dir():
-                os.add_dll_directory(str(folder))
-                os.environ["PATH"] = str(folder) + os.pathsep + os.environ.get("PATH", "")
+    for folder in nvidia_folders():
+        os.add_dll_directory(str(folder))
+        os.environ["PATH"] = str(folder) + os.pathsep + os.environ.get("PATH", "")
 
 
-# Сколько видеопамяти (МБ) нужно модели в каждом формате. Замерено на записи
-# настоящего совещания, с запасом около 0,8 ГБ. Полный формат (float16) берём,
+def gpu_ready() -> bool:
+    """Есть видеокарта NVIDIA и библиотеки для неё. Без библиотек карту не считаем:
+    при установке выбрали «только процессор», и это не ошибка."""
+    _add_cuda_dlls()
+    import ctranslate2
+
+    if not nvidia_folders() and ctypes.util.find_library("cublas64_12") is None:
+        return False
+    return ctranslate2.get_cuda_device_count() > 0
+
+
+# Сколько видеопамяти (МБ) нужно модели в каждом формате. Замерено на длинной
+# записи, с запасом около 0,8 ГБ. Полный формат (float16) берём,
 # только когда места много: если память кончается, Windows не выдаёт ошибку, а
 # начинает подкачку, и распознавание замедляется в разы.
 _VRAM_NEEDED = {
@@ -99,7 +106,8 @@ class Recognizer:
         self._quality: str | None = None
         self.device = "cpu"
         self.compute_type = "int8"
-        self.gpu_present = False  # есть ли в компьютере видеокарта NVIDIA
+        self.gpu_present = False  # есть ли видеокарта NVIDIA, готовая к работе
+        self.gpu_error = ""  # почему она не заработала; пусто — не хватило свободной памяти
 
     def unload(self) -> None:
         """Освобождает видеопамять (перед переводом)."""
@@ -117,11 +125,9 @@ class Recognizer:
         self._model = None  # освобождаем память до загрузки следующей модели
         folder = models.ensure_whisper(quality, on_download)
 
-        _add_cuda_dlls()
-        import ctranslate2
+        self.gpu_present, self.gpu_error = gpu_ready(), ""
         from faster_whisper import WhisperModel
 
-        self.gpu_present = ctranslate2.get_cuda_device_count() > 0
         attempts = plan_attempts(
             quality, self.gpu_present, free_vram_mb() if self.gpu_present else None
         )
@@ -143,11 +149,16 @@ class Recognizer:
                 list(warmup)
             except Exception as exc:  # нет библиотек CUDA, не хватает видеопамяти
                 last_error = exc
+                if device == "cuda" and "out of memory" not in str(exc).lower():
+                    self.gpu_error = str(exc)
                 continue
             self._model, self._quality, self.device = model, quality, device
             self.compute_type = compute_type
             return device
-        raise RuntimeError(f"Не удалось загрузить модель распознавания: {last_error}")
+        raise RuntimeError(T(
+            f"Не удалось загрузить модель распознавания: {last_error}",
+            f"The speech model could not be loaded: {last_error}",
+        ))
 
     def transcribe(
         self,
@@ -158,7 +169,7 @@ class Recognizer:
     ) -> tuple[list[Word], str, float]:
         """Возвращает слова с временем, язык записи и уверенность в языке."""
         if self._model is None:
-            raise RuntimeError("Модель не загружена")
+            raise RuntimeError("The model is not loaded")
         from faster_whisper import BatchedInferencePipeline
 
         duration = len(audio) / SAMPLE_RATE

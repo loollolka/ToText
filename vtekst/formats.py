@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from typing import Mapping, Sequence
 
+from .i18n import T
 from .merge import Cue, Utterance
 
 
 def default_name(speaker: int) -> str:
-    return f"Спикер {speaker + 1}"
+    return T("Спикер", "Speaker") + f" {speaker + 1}"
 
 
 def speaker_name(speaker: int, names: Mapping[int, str] | None) -> str:
@@ -73,5 +74,5 @@ def range_label(start: float | None, end: float | None) -> str:
     """«05:00–12:30» или «05:00–конец»."""
     hours = max(start or 0.0, end or 0.0) >= 3600
     first = clock(start or 0.0, hours)
-    last = clock(end, hours) if end is not None else "конец"
+    last = clock(end, hours) if end is not None else T("конец", "end")
     return f"{first}–{last}"

@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import sys
 from dataclasses import dataclass
@@ -13,9 +14,17 @@ from pathlib import Path
 from typing import Callable
 from urllib.parse import urlparse
 
+from .i18n import T
+from .paths import tmp_dir
+
 Progress = Callable[[int, int], None]  # скачано байт, всего байт (0 — неизвестно)
 
-UPDATE_HINT = "Если ссылка открывается в браузере, обновите загрузчик: меню «⋯» → «Обновить загрузчик видео»"
+
+def update_hint() -> str:
+    return T(
+        "Если ссылка открывается в браузере, обновите загрузчик: меню «⋯» → «Обновить загрузчик видео»",
+        "If the link opens in the browser, update the downloader: menu ⋯ → Update the video downloader",
+    )
 
 
 class LinkError(RuntimeError):
@@ -67,7 +76,7 @@ def safe_filename(title: str, limit: int = 120) -> str:
     reserved = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(10)), *(f"LPT{i}" for i in range(10))}
     if name.upper() in reserved:
         name = f"_{name}"
-    return name[:limit].rstrip(" .") or "Расшифровка"
+    return name[:limit].rstrip(" .") or T("Расшифровка", "Transcript")
 
 
 def explain(message: str) -> str:
@@ -75,19 +84,30 @@ def explain(message: str) -> str:
     text = message.replace("ERROR: ", "").strip()
     lowered = text.lower()
     rules = [
-        (("unsupported url",), "Эта ссылка не поддерживается. Нужна ссылка на страницу с видео или аудио"),
-        (("private video",), "Видео закрытое — его может смотреть только владелец"),
+        (("unsupported url",),
+         T("Эта ссылка не поддерживается. Нужна ссылка на страницу с видео или аудио",
+           "This link is not supported. It should lead to a page with a video or audio")),
+        (("private video",),
+         T("Видео закрытое — его может смотреть только владелец",
+           "The video is private: only its owner can watch it")),
         (("confirm your age", "age-restricted", "inappropriate for some users"),
-         "У видео ограничение по возрасту — без входа в аккаунт его не скачать"),
-        (("not a bot",), "YouTube просит подтвердить, что вы не робот. Попробуйте позже"),
-        (("members-only", "join this channel", "members only"), "Видео только для спонсоров канала"),
+         T("У видео ограничение по возрасту — без входа в аккаунт его не скачать",
+           "The video has an age limit: it cannot be downloaded without signing in")),
+        (("not a bot",),
+         T("YouTube просит подтвердить, что вы не робот. Попробуйте позже",
+           "YouTube asks to confirm that you are not a robot. Try again later")),
+        (("members-only", "join this channel", "members only"),
+         T("Видео только для спонсоров канала", "The video is only for members of the channel")),
         (("video unavailable", "this video is unavailable", "has been removed", "not available in your country",
           "no longer available"),
-         "Видео недоступно: его удалили или закрыли для вашей страны"),
-        (("premieres in", "this live event will begin", "is_upcoming"), "Эфир ещё не начался"),
+         T("Видео недоступно: его удалили или закрыли для вашей страны",
+           "The video is not available: it was removed or is closed for your country")),
+        (("premieres in", "this live event will begin", "is_upcoming"),
+         T("Эфир ещё не начался", "The broadcast has not started yet")),
         (("getaddrinfo", "failed to resolve", "name or service not known", "timed out", "connection",
           "network is unreachable", "unable to download webpage"),
-         "Не удалось скачать: нет соединения с интернетом или сайт не отвечает"),
+         T("Не удалось скачать: нет соединения с интернетом или сайт не отвечает",
+           "The download failed: there is no internet connection or the site does not answer")),
     ]
     for needles, explanation in rules:
         if any(needle in lowered for needle in needles):
@@ -95,7 +115,7 @@ def explain(message: str) -> str:
     short = re.sub(r"^\[[^\]]+\]\s*[^:]{0,40}:\s*", "", text).strip()
     if len(short) > 160:
         short = short[:157] + "…"
-    return f"Не удалось скачать: {short}. {UPDATE_HINT}"
+    return T("Не удалось скачать", "The download failed") + f": {short}. {update_hint()}"
 
 
 class _Quiet:
@@ -152,18 +172,26 @@ def download(url: str, folder: Path, name: str, on_progress: Progress | None = N
         "retries": 3,
         "fragment_retries": 3,
         "socket_timeout": 30,
+        "cachedir": str(tmp_dir() / "yt-dlp"),  # всё своё — в папке данных программы
     }
     deno = _deno_path()
     if deno:
+        os.environ.setdefault("DENO_DIR", str(tmp_dir() / "deno"))
         params["js_runtimes"] = {"deno": {"path": deno}}
 
     try:
         with yt_dlp.YoutubeDL(params) as ydl:
             found = ydl.extract_info(url, download=False, process=False)
             if found.get("_type") in ("playlist", "multi_video"):
-                raise LinkError("Это ссылка на плейлист или канал. Вставьте ссылку на одно видео")
+                raise LinkError(T(
+                    "Это ссылка на плейлист или канал. Вставьте ссылку на одно видео",
+                    "This is a link to a playlist or a channel. Paste a link to one video",
+                ))
             if found.get("is_live") or found.get("live_status") == "is_live":
-                raise LinkError("Прямые трансляции не поддерживаются — дождитесь, пока эфир закончится")
+                raise LinkError(T(
+                    "Прямые трансляции не поддерживаются — дождитесь, пока эфир закончится",
+                    "Live broadcasts are not supported: wait until it ends",
+                ))
             info = ydl.process_ie_result(found, download=True)
     except LinkError:
         raise
@@ -178,7 +206,7 @@ def download(url: str, folder: Path, name: str, on_progress: Progress | None = N
         matches = sorted(folder.glob(f"{name}.*"))
         path = next((p for p in matches if p.suffix not in (".part", ".ytdl")), None)
     if path is None or not path.is_file():
-        raise LinkError("Видео не скачалось — попробуйте ещё раз")
+        raise LinkError(T("Видео не скачалось — попробуйте ещё раз", "The video was not downloaded: try again"))
     title = (info.get("title") or "").strip() or short_link(url)
     duration = info.get("duration")
     return Fetched(path, title, float(duration) if duration else None)

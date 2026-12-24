@@ -28,9 +28,11 @@ from typing import Any, Callable
 
 from . import models
 from .documents import DocumentError, extract_text, kind_of, why_unsupported
+from .i18n import T, load_language
 from .merge import Turn, Word, combine
 from .paths import PROJECT_DIR, downloads_dir, log_dir, tmp_dir
 from .procio import CREATE_NO_WINDOW, claim_stdout, die_with_us, make_emitter, python_executable
+from .runtime import load_cpp_runtime
 
 DECODE_SHARE = 0.03  # какую долю полосы прогресса занимает чтение звука
 
@@ -114,10 +116,13 @@ class _Diarizer:
                 self.turns = [Turn(s, e, int(k)) for s, e, k in event["turns"]]
                 self.progress = 1.0
             elif event.get("ev") == "error":
-                self.error = event.get("message") or "неизвестная ошибка"
+                self.error = event.get("message") or T("неизвестная ошибка", "unknown error")
         self._proc.wait()
         if self.turns is None and self.error is None:
-            self.error = f"процесс завершился с кодом {self._proc.returncode}"
+            self.error = T(
+                f"процесс завершился с кодом {self._proc.returncode}",
+                f"the process ended with code {self._proc.returncode}",
+            )
 
     def wait(self, on_tick: Callable[[float], None]) -> None:
         while self._thread.is_alive():
@@ -133,6 +138,30 @@ class _Diarizer:
 
 CONTEXT_FOR_VOICES = 180.0  # столько записи вокруг отрезка берём, чтобы различить голоса
 PAUSE_REACH = 15.0  # насколько далеко можно отодвинуть край отрезка до паузы
+
+
+def _no_speakers(reason: object) -> str:
+    return T(
+        f"Разделить по говорящим не получилось: {reason}",
+        f"The speakers could not be separated: {reason}",
+    )
+
+
+def _slow_note(gpu_error: str) -> str:
+    """Почему работал процессор, хотя видеокарта есть."""
+    if gpu_error:
+        return T(
+            "Видеокарта не подошла, поэтому распознавание шло на процессоре — "
+            f"это намного медленнее ({gpu_error})",
+            "The graphics card could not be used, so the processor did the work, "
+            f"which is much slower ({gpu_error})",
+        )
+    return T(
+        "Видеокарта была занята, поэтому распознавание шло на процессоре — "
+        "это намного медленнее. Закройте игры и тяжёлые программы",
+        "The graphics card was busy, so the processor did the work, "
+        "which is much slower. Close games and heavy programs",
+    )
 
 
 def _snap_to_pauses(context, context_start: float, a: float, b: float) -> tuple[float, float]:
@@ -181,7 +210,10 @@ def _media(job: dict, emit: Callable[..., None], recognizer) -> dict[str, Any]:
         if total:
             b = min(b, total)
         if b - a < 0.3:
-            raise NoAudioError("Отрезок слишком короткий — проверьте начало и конец")
+            raise NoAudioError(T(
+                "Отрезок слишком короткий — проверьте начало и конец",
+                "The part is too short: check the start and the end",
+            ))
         pad = max(10.0, (CONTEXT_FOR_VOICES - (b - a)) / 2)
         context_start = max(0.0, a - pad)
         context = decode_audio(path, progress, context_start, (min(total, b + pad) if total else b + pad))
@@ -195,7 +227,7 @@ def _media(job: dict, emit: Callable[..., None], recognizer) -> dict[str, Any]:
         a, b = 0.0, None
         duration = len(audio) / SAMPLE_RATE
     if len(audio) / SAMPLE_RATE < 0.3:
-        raise NoAudioError("Запись слишком короткая")
+        raise NoAudioError(T("Запись слишком короткая", "The recording is too short"))
 
     notes: list[str] = []
     diarizer: _Diarizer | None = None
@@ -210,7 +242,7 @@ def _media(job: dict, emit: Callable[..., None], recognizer) -> dict[str, Any]:
                 context.tofile(pcm)  # голоса различаем по записи вокруг отрезка
                 diarizer = _Diarizer(pcm, speakers if isinstance(speakers, int) else None)
             except (models.DownloadError, OSError) as exc:
-                notes.append(f"Разделить по говорящим не получилось: {exc}")
+                notes.append(_no_speakers(exc))
 
         if not models.whisper_ready(quality):
             models.ensure_whisper(quality, report.download)
@@ -218,10 +250,7 @@ def _media(job: dict, emit: Callable[..., None], recognizer) -> dict[str, Any]:
         _release_translator()  # видеопамять — под распознавание
         device = recognizer.load(quality)
         if device == "cpu" and recognizer.gpu_present:
-            notes.append(
-                "Видеокарта была занята, поэтому распознавание шло на процессоре — "
-                "это намного медленнее. Закройте игры и тяжёлые программы"
-            )
+            notes.append(_slow_note(recognizer.gpu_error))
 
         def overall(part: float) -> float:
             return DECODE_SHARE + (1 - DECODE_SHARE) * part
@@ -241,7 +270,7 @@ def _media(job: dict, emit: Callable[..., None], recognizer) -> dict[str, Any]:
             report.stage("speakers")
             diarizer.wait(lambda part: report.value(overall(part)))
             if diarizer.error:
-                notes.append(f"Разделить по говорящим не получилось: {diarizer.error}")
+                notes.append(_no_speakers(diarizer.error))
             else:
                 turns = diarizer.turns or []
     finally:
@@ -259,7 +288,10 @@ def _media(job: dict, emit: Callable[..., None], recognizer) -> dict[str, Any]:
         turns = [Turn(t.start + context_start, t.end + context_start, t.speaker) for t in turns]
     transcript = combine(words, turns)
     if not transcript.utterances:
-        notes = ["Речь в выбранном отрезке не найдена" if ranged else "Речь в записи не найдена"]
+        notes = [
+            T("Речь в выбранном отрезке не найдена", "No speech was found in this part") if ranged
+            else T("Речь в записи не найдена", "No speech was found in the recording")
+        ]
     return {
         "kind": "media",
         "duration": round(duration, 2),
@@ -291,15 +323,23 @@ def _explain(exc: BaseException) -> str:
     if isinstance(exc, (NoAudioError, DocumentError, models.DownloadError, LinkError)):
         return text
     if isinstance(exc, FileNotFoundError):
-        return "Файл не найден — возможно, его переместили или удалили"
-    if isinstance(exc, PermissionError):
-        return "Нет доступа к файлу — возможно, он открыт в другой программе"
-    if isinstance(exc, MemoryError) or "out of memory" in text.lower():
-        return (
-            "Не хватило памяти. Закройте игры и другие тяжёлые программы "
-            "или выберите качество «Быстро»"
+        return T(
+            "Файл не найден — возможно, его переместили или удалили",
+            "The file was not found: it may have been moved or deleted",
         )
-    return f"Не получилось обработать файл: {text}"
+    if isinstance(exc, PermissionError):
+        return T(
+            "Нет доступа к файлу — возможно, он открыт в другой программе",
+            "No access to the file: it may be open in another program",
+        )
+    if isinstance(exc, MemoryError) or "out of memory" in text.lower():
+        return T(
+            "Не хватило памяти. Закройте игры и другие тяжёлые программы "
+            "или выберите качество «Быстро»",
+            "Not enough memory. Close games and other heavy programs "
+            "or choose the Fast quality",
+        )
+    return T(f"Не получилось обработать файл: {text}", f"The file could not be converted: {text}")
 
 
 # Модель перевода держим загруженной между заданиями, пока не понадобится
@@ -326,13 +366,10 @@ def _get_translator(quality: str, report: "_Reporter", recognizer):
     if not models.translator_ready(quality):
         models.ensure_translator(quality, report.download)
     report.stage("load")
-    from .engine import _add_cuda_dlls, free_vram_mb
+    from .engine import free_vram_mb, gpu_ready
     from .translate import Translator
 
-    _add_cuda_dlls()
-    import ctranslate2
-
-    gpu = ctranslate2.get_cuda_device_count() > 0
+    gpu = gpu_ready()
     free = free_vram_mb() if gpu else None
     attempts = []
     if gpu and (free is None or free >= _TRANSLATOR_VRAM[quality]):
@@ -351,7 +388,10 @@ def _get_translator(quality: str, report: "_Reporter", recognizer):
         translator.gpu_present = gpu
         _translator = (quality, translator)
         return translator
-    raise RuntimeError(f"Не удалось загрузить модель перевода: {last_error}")
+    raise RuntimeError(T(
+        f"Не удалось загрузить модель перевода: {last_error}",
+        f"The translation model could not be loaded: {last_error}",
+    ))
 
 
 def _translate(job: dict, emit: Callable[..., None], recognizer) -> dict[str, Any]:
@@ -365,7 +405,10 @@ def _translate(job: dict, emit: Callable[..., None], recognizer) -> dict[str, An
     )
     note = None
     if translator.device == "cpu" and getattr(translator, "gpu_present", False):
-        note = "Видеокарта была занята, поэтому перевод шёл на процессоре — это медленнее"
+        note = T(
+            "Видеокарта была занята, поэтому перевод шёл на процессоре — это медленнее",
+            "The graphics card was busy, so the processor did the translation, which is slower",
+        )
     return {"kind": "translation", "target": job["target"], "texts": texts, "note": note}
 
 
@@ -421,9 +464,17 @@ def _read_queue(queue_file: str) -> list[dict]:
     return []
 
 
+def _prepare() -> None:
+    """До первой загрузки больших библиотек: они читают это при импорте."""
+    load_language()
+    load_cpp_runtime()
+    models.prepare_downloads()
+
+
 def serve(queue_file: str) -> int:
     """Режим для окна: задания из файла очереди, события в стандартный вывод."""
     emit = make_emitter(claim_stdout())
+    _prepare()
 
     from .engine import Recognizer
 
@@ -445,16 +496,17 @@ def cli(argv: list[str]) -> int:
     from .formats import render_srt, render_text
     from .merge import Cue, Utterance
 
-    parser = argparse.ArgumentParser(prog="vtekst", description="Файл → текст")
+    _prepare()
+    parser = argparse.ArgumentParser(prog="vtekst", description=T("Файл → текст", "File → text"))
     parser.add_argument("file")
-    parser.add_argument("--language", default="auto", help="auto, uk, ru, en…")
+    parser.add_argument("--language", default="auto", help="auto, en, uk, ru…")
     parser.add_argument("--quality", default="accurate", choices=["accurate", "fast"])
-    parser.add_argument("--speakers", default="auto", help="auto, off или число")
+    parser.add_argument("--speakers", default="auto", help=T("auto, off или число", "auto, off or a number"))
     parser.add_argument("--no-timestamps", action="store_true")
-    parser.add_argument("--start", help="начало отрезка, например 5:30")
-    parser.add_argument("--end", help="конец отрезка, например 12:00")
-    parser.add_argument("--out", help="куда сохранить .txt (и .srt рядом)")
-    parser.add_argument("--json", help="куда сохранить полный результат")
+    parser.add_argument("--start", help=T("начало отрезка, например 5:30", "start of the part, for example 5:30"))
+    parser.add_argument("--end", help=T("конец отрезка, например 12:00", "end of the part, for example 12:00"))
+    parser.add_argument("--out", help=T("куда сохранить .txt (и .srt рядом)", "where to save the .txt (and the .srt next to it)"))
+    parser.add_argument("--json", help=T("куда сохранить полный результат", "where to save the full result"))
     args = parser.parse_args(argv)
 
     speakers: Any = args.speakers
@@ -466,7 +518,7 @@ def cli(argv: list[str]) -> int:
         if event == "progress":
             extra = ""
             if fields.get("total"):
-                extra = f" {fields['done'] / 1e6:.0f}/{fields['total'] / 1e6:.0f} МБ"
+                extra = f" {fields['done'] / 1e6:.0f}/{fields['total'] / 1e6:.0f} " + T("МБ", "MB")
             print(f"\r{fields['stage']:10s} {fields['value'] * 100:5.1f}%{extra}   ", end="", file=sys.stderr)
         elif event in ("done", "error"):
             print(file=sys.stderr)
@@ -490,7 +542,7 @@ def cli(argv: list[str]) -> int:
     job["url" if is_link(args.file) else "path"] = args.file
     run_job(job, emit, Recognizer())
     if outcome.get("ev") != "done":
-        print(outcome.get("message", "Ошибка"), file=sys.stderr)
+        print(outcome.get("message", T("Ошибка", "Error")), file=sys.stderr)
         return 1
     result = outcome["result"]
     if args.json:
@@ -500,17 +552,23 @@ def cli(argv: list[str]) -> int:
     else:
         utterances = [Utterance(**u) for u in result["utterances"]]
         text = render_text(utterances, None, not args.no_timestamps, result["duration"])
+        took = time.time() - started
         print(
-            f"язык: {result['language']}, говорящих: {result['speakers']}, "
-            f"запись {result['duration']:.0f} с, обработка {time.time() - started:.0f} с, "
-            f"устройство: {result['device']}",
+            T(
+                f"язык: {result['language']}, говорящих: {result['speakers']}, "
+                f"запись {result['duration']:.0f} с, обработка {took:.0f} с, "
+                f"устройство: {result['device']}",
+                f"language: {result['language']}, speakers: {result['speakers']}, "
+                f"recording {result['duration']:.0f} s, work {took:.0f} s, "
+                f"device: {result['device']}",
+            ),
             file=sys.stderr,
         )
         if args.out:
             cues = [Cue(**c) for c in result["cues"]]
             Path(args.out).with_suffix(".srt").write_text(render_srt(cues), encoding="utf-8")
     if result.get("note"):
-        print("примечание:", result["note"], file=sys.stderr)
+        print(T("примечание:", "note:"), result["note"], file=sys.stderr)
     if args.out:
         Path(args.out).write_text(text, encoding="utf-8")
     else:

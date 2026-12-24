@@ -7,6 +7,8 @@ from html.parser import HTMLParser
 from pathlib import Path
 from xml.etree import ElementTree
 
+from .i18n import T
+
 AUDIO_EXTENSIONS = {
     ".mp3", ".wav", ".m4a", ".ogg", ".oga", ".opus", ".flac", ".aac", ".wma",
     ".amr", ".aiff", ".aif", ".mka", ".ac3", ".3ga", ".caf",
@@ -49,13 +51,20 @@ def kind_of(path: str | Path) -> str | None:
 def why_unsupported(path: str | Path) -> str:
     suffix = Path(path).suffix.lower()
     if suffix in _OLD_OFFICE:
-        return (
+        return T(
             f"Старый формат {suffix} не поддерживается. Откройте файл в офисной "
-            f"программе и сохраните как {_OLD_OFFICE[suffix]}"
+            f"программе и сохраните как {_OLD_OFFICE[suffix]}",
+            f"The old format {suffix} is not supported. Open the file in an office "
+            f"program and save it as {_OLD_OFFICE[suffix]}",
         )
     if suffix in _IMAGES:
-        return "Картинки и сканы пока не поддерживаются: в них нет готового текста"
-    return f"Формат {suffix or 'без расширения'} не поддерживается"
+        return T(
+            "Картинки и сканы пока не поддерживаются: в них нет готового текста",
+            "Pictures and scans are not supported yet: there is no ready text in them",
+        )
+    if not suffix:
+        return T("Файлы без расширения не поддерживаются", "Files without an extension are not supported")
+    return T(f"Формат {suffix} не поддерживается", f"The format {suffix} is not supported")
 
 
 def extract_text(path: str | Path) -> tuple[str, str | None]:
@@ -85,7 +94,10 @@ def extract_text(path: str | Path) -> tuple[str, str | None]:
     except DocumentError:
         raise
     except Exception as exc:
-        raise DocumentError(f"Файл не читается: возможно, он повреждён ({exc})") from exc
+        raise DocumentError(T(
+            f"Файл не читается: возможно, он повреждён ({exc})",
+            f"The file cannot be read: it may be damaged ({exc})",
+        )) from exc
     return _tidy(text), note
 
 
@@ -128,7 +140,10 @@ def _pdf(path: Path) -> tuple[str, str | None]:
         pdf = pdfium.PdfDocument(str(path))
     except pdfium.PdfiumError as exc:
         if "password" in str(exc).lower():
-            raise DocumentError("PDF защищён паролем — снимите защиту и попробуйте снова") from exc
+            raise DocumentError(T(
+                "PDF защищён паролем — снимите защиту и попробуйте снова",
+                "The PDF has a password: remove it and try again",
+            )) from exc
         raise
     pages: list[str] = []
     empty = 0
@@ -145,14 +160,18 @@ def _pdf(path: Path) -> tuple[str, str | None]:
     finally:
         pdf.close()
     if not pages:
-        raise DocumentError("В PDF нет страниц")
+        raise DocumentError(T("В PDF нет страниц", "The PDF has no pages"))
     if empty == len(pages):
-        raise DocumentError(
-            "В этом PDF нет текста — похоже, это скан. Сканы пока не поддерживаются"
-        )
+        raise DocumentError(T(
+            "В этом PDF нет текста — похоже, это скан. Сканы пока не поддерживаются",
+            "This PDF has no text: it looks like a scan. Scans are not supported yet",
+        ))
     note = None
     if empty:
-        note = f"Страниц без текста: {empty} из {len(pages)} — похоже, это сканы"
+        note = T(
+            f"Страниц без текста: {empty} из {len(pages)} — похоже, это сканы",
+            f"Pages without text: {empty} of {len(pages)}, they look like scans",
+        )
     return "\n\n".join(p for p in pages if p), note
 
 
@@ -204,8 +223,8 @@ def _pptx(path: Path) -> tuple[str, str | None]:
         if slide.has_notes_slide:
             notes = slide.notes_slide.notes_text_frame.text.strip()
             if notes:
-                parts.append(f"Заметки: {notes}")
-        slides.append(f"Слайд {number}\n" + "\n".join(parts))
+                parts.append(T("Заметки", "Notes") + f": {notes}")
+        slides.append(T("Слайд", "Slide") + f" {number}\n" + "\n".join(parts))
     return "\n\n".join(slides), None
 
 
@@ -224,7 +243,7 @@ def _xlsx(path: Path) -> tuple[str, str | None]:
                 if cells:
                     rows.append("\t".join(cells))
             if rows:
-                sheets.append(f"Лист: {sheet.title}\n" + "\n".join(rows))
+                sheets.append(T("Лист", "Sheet") + f": {sheet.title}\n" + "\n".join(rows))
     finally:
         book.close()
     return "\n\n".join(sheets), None
@@ -353,5 +372,5 @@ def _epub(path: Path) -> tuple[str, str | None]:
                 if text:
                     chapters.append(text)
     if not chapters:
-        raise DocumentError("В книге не нашлось текста")
+        raise DocumentError(T("В книге не нашлось текста", "There is no text in the book"))
     return "\n\n".join(chapters), None

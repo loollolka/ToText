@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-from PySide6.QtCore import QObject, QSettings, QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtCore import QObject, QSettings, QSize, QStandardPaths, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QDesktopServices, QGuiApplication, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
@@ -34,18 +34,20 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import APP_TITLE, shellmenu, theme
+from . import __version__, i18n, models, shellmenu, theme
 from .documents import SUPPORTED_EXTENSIONS, kind_of, why_unsupported
 from .fetch import find_links, host_of, safe_filename, short_link
 from .audio import parse_clock
 from .formats import clock, duration_label, range_label, render_srt, render_text, speaker_name
+from .i18n import T, app_title, gigabytes, language
 from .merge import Utterance, Word, cues_for
-from .paths import downloads_dir, log_dir, models_dir, settings_file
+from .paths import app_dir, custom_data, launcher_exe, log_dir, models_dir, settings_file
 from .procio import CREATE_NO_WINDOW
 from .player import PlayerBar
 from .runner import Runner
+from .runtime import nvidia_folders
 from .sheet import TranscriptView
-from .translate import NAMES as TRANSLATION_NAMES, TARGETS as TRANSLATION_TARGETS
+from .translate import NAMES as TRANSLATION_NAMES, TARGETS as TRANSLATION_TARGETS, target_title
 from .widgets import (
     ICON_GAP,
     ROW_HEIGHT,
@@ -62,33 +64,66 @@ from .widgets import (
     repolish,
 )
 
-LANGUAGES = [
-    ("auto", "Авто"),
-    ("uk", "Українська"),
-    ("ru", "Русский"),
-    ("en", "English"),
-    ("pl", "Polski"),
-    ("de", "Deutsch"),
-    ("fr", "Français"),
-    ("es", "Español"),
-]
-LANGUAGE_NAMES = {
-    "uk": "украинский", "ru": "русский", "en": "английский", "pl": "польский",
-    "de": "немецкий", "fr": "французский", "es": "испанский", "it": "итальянский",
-    "be": "белорусский", "cs": "чешский", "tr": "турецкий",
-}
-QUALITIES = [("accurate", "Точно"), ("fast", "Быстро")]
-SPEAKER_OPTIONS = [("auto", "Авто"), ("off", "Не разделять")] + [(n, str(n)) for n in range(2, 11)]
-STAGES = {
-    "decode": "читаю звук",
-    "download": "скачиваю модель",
-    "load": "загружаю модель",
-    "recognize": "распознаю речь",
-    "speakers": "разделяю по говорящим",
-    "extract": "читаю документ",
-    "fetch": "скачиваю видео",
-    "translate": "перевожу",
-}
+PROJECT_PAGE = "https://github.com/loollolka/ToText"
+
+# Подписи собираются функциями, а не при загрузке модуля: язык меняют на ходу.
+
+
+def spoken_languages() -> list[tuple[str, str]]:
+    """Язык записи: названия на самих этих языках."""
+    english, ukrainian, russian = ("en", "English"), ("uk", "Українська"), ("ru", "Русский")
+    first = [ukrainian, russian, english] if language() == "ru" else [english, ukrainian, russian]
+    return [("auto", T("Авто", "Auto")), *first,
+            ("pl", "Polski"), ("de", "Deutsch"), ("fr", "Français"), ("es", "Español")]
+
+
+def language_name(code: str) -> str:
+    """Какой язык распознан; у редкого языка остаётся его код."""
+    names = {
+        "uk": T("украинский", "Ukrainian"), "ru": T("русский", "Russian"),
+        "en": T("английский", "English"), "pl": T("польский", "Polish"),
+        "de": T("немецкий", "German"), "fr": T("французский", "French"),
+        "es": T("испанский", "Spanish"), "it": T("итальянский", "Italian"),
+        "be": T("белорусский", "Belarusian"), "cs": T("чешский", "Czech"),
+        "tr": T("турецкий", "Turkish"), "pt": T("португальский", "Portuguese"),
+        "nl": T("нидерландский", "Dutch"), "ro": T("румынский", "Romanian"),
+        "bg": T("болгарский", "Bulgarian"), "ka": T("грузинский", "Georgian"),
+        "kk": T("казахский", "Kazakh"), "ja": T("японский", "Japanese"),
+        "zh": T("китайский", "Chinese"), "ko": T("корейский", "Korean"),
+        "ar": T("арабский", "Arabic"), "hi": T("хинди", "Hindi"),
+    }
+    return names.get(code, code)
+
+
+def qualities() -> list[tuple[str, str]]:
+    return [("accurate", T("Точно", "Accurate")), ("fast", T("Быстро", "Fast"))]
+
+
+def speaker_options() -> list[tuple[Any, str]]:
+    return [("auto", T("Авто", "Auto")), ("off", T("Не разделять", "Do not separate"))] + [
+        (n, str(n)) for n in range(2, 11)
+    ]
+
+
+def stage_name(stage: str) -> str:
+    return {
+        "decode": T("читаю звук", "reading the sound"),
+        "download": T("скачиваю модель", "downloading the model"),
+        "load": T("загружаю модель", "loading the model"),
+        "recognize": T("распознаю речь", "recognizing speech"),
+        "speakers": T("разделяю по говорящим", "separating the speakers"),
+        "extract": T("читаю документ", "reading the document"),
+        "fetch": T("скачиваю видео", "downloading the video"),
+        "translate": T("перевожу", "translating"),
+    }.get(stage, T("готовлюсь", "getting ready"))
+
+
+def amount(done: int, total: int) -> str:
+    """12 из 340 МБ"""
+    a, b = done // 1_000_000, total // 1_000_000
+    return T(f"{a} из {b} МБ", f"{a} of {b} MB")
+
+
 FOLDER_LIMIT = 2000
 HISTORY_LIMIT = 50
 LEAD_IN = 0.2  # слушать абзац чуть раньше его начала, чтобы не съесть первый слог
@@ -148,12 +183,14 @@ class Item:
 class MainWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle(APP_TITLE)
         self.setAcceptDrops(True)
         self.setMinimumSize(920, 600)
         self.resize(1180, 760)
 
         self._settings = QSettings(str(settings_file()), QSettings.Format.IniFormat)
+        # Записываем язык сразу: по его отсутствию узнаются настройки версии 0.1.
+        self._settings.setValue(i18n.SETTING, language())
+        self._settings.sync()
         self._palette = self._system_palette()
         self._items: dict[str, Item] = {}
         self._rows: dict[str, FileRow] = {}
@@ -177,17 +214,7 @@ class MainWindow(QMainWindow):
         self._rename_timer.setInterval(200)
         self._rename_timer.timeout.connect(self._render_selected)
 
-        root = QWidget()
-        layout = QHBoxLayout(root)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)
-        layout.addWidget(self._build_sidebar())
-        layout.addWidget(self._build_content(), 1)
-        self.setCentralWidget(root)
-
         QShortcut(QKeySequence.StandardKey.Open, self, self._choose_files)
-        delete = QShortcut(QKeySequence(Qt.Key.Key_Delete), self.files, self._remove_selected)
-        delete.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
         QShortcut(QKeySequence.StandardKey.Find, self, self._open_search)
         QShortcut(QKeySequence(Qt.Key.Key_Space), self, self._toggle_play)
         QShortcut(QKeySequence.StandardKey.Undo, self, self._undo)
@@ -197,16 +224,60 @@ class MainWindow(QMainWindow):
         if hasattr(hints, "colorSchemeChanged"):
             hints.colorSchemeChanged.connect(self._on_scheme_changed)
 
+        self._build()
+        geometry = self._settings.value("geometry")
+        if geometry is not None:
+            self.restoreGeometry(geometry)
+
+    def _build(self) -> None:
+        """Собирает всё содержимое окна. При смене языка — заново, с теми же файлами."""
+        self.setWindowTitle(app_title())
+        root = QWidget()
+        layout = QHBoxLayout(root)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        layout.addWidget(self._build_sidebar())
+        layout.addWidget(self._build_content(), 1)
+        self.setCentralWidget(root)  # прежнее содержимое Qt удаляет сам
+        delete = QShortcut(QKeySequence(Qt.Key.Key_Delete), self.files, self._remove_selected)
+        delete.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+
+        self._rows, self._list_items = {}, {}
         self._restore_settings()
         self._apply_theme()
-        self._show_selected()
+        selected = self._selected
+        for item in self._items.values():
+            self._insert_row(item)
+        if selected in self._items:
+            self._select(selected)
+        else:
+            self._show_selected()
         self._refresh_actions()
-        # Иначе фокус (с жёлтой рамкой) достаётся первой кнопке — «⋯».
+        # Иначе фокус (с жёлтой рамкой) достаётся первой кнопке.
         QTimer.singleShot(0, self.files.setFocus)
 
+    def change_language(self, code: str) -> None:
+        if code == language():
+            return
+        self.sheet.commit_edit()
+        self._store_settings()
+        self.player.unload()
+        i18n.set_language(code)
+        self._settings.setValue(i18n.SETTING, language())
+        self._settings.sync()
+        app = QApplication.instance()
+        app.setApplicationDisplayName(app_title())
+        from .app import apply_qt_language
+
+        apply_qt_language(app)
+        self._build()
+        self.sync_context_menu()  # подпись пункта в Проводнике — на новом языке
+
     def sync_context_menu(self) -> None:
-        """Ставит пункт в меню правой кнопки (или чинит путь после переноса папки)."""
-        if self._settings.value("context_menu", True, type=bool):
+        """Если пункт в меню правой кнопки включён, чинит в нём путь после переноса
+        папки и подпись после смены языка. Сам пункт не появляется никогда.
+        Копия с отдельной папкой данных чужой пункт не трогает."""
+        if not custom_data():
             shellmenu.refresh()
 
     # ------------------------------------------------------------------ #
@@ -225,30 +296,44 @@ class MainWindow(QMainWindow):
         self.mark.setFixedSize(20, 20)
         self.menu_button = button(variant="ghost")
         self.menu_button.setFixedSize(32, 32)
-        self.menu_button.setToolTip("Дополнительно")
+        self.menu_button.setToolTip(T("Настройки и папки", "Settings and folders"))
         self.menu_button.clicked.connect(self._open_app_menu)
+        self.language_buttons = {}
+        switch = QHBoxLayout()
+        switch.setSpacing(0)
+        for code in i18n.LANGUAGES:
+            choice = button(code.upper(), "language")
+            choice.setProperty("current", code == language())
+            choice.setToolTip({"en": "English", "ru": "Русский"}[code])
+            # Нажатая кнопка исчезнет вместе с содержимым окна, поэтому не сразу.
+            choice.clicked.connect(
+                lambda _checked=False, c=code: QTimer.singleShot(0, lambda: self.change_language(c))
+            )
+            switch.addWidget(choice)
+            self.language_buttons[code] = choice
         head = QHBoxLayout()
         head.setContentsMargins(4, 0, 0, 0)
         head.setSpacing(8)
         head.addWidget(self.mark)
-        head.addWidget(label(APP_TITLE, "wordmark"))
+        head.addWidget(label(app_title(), "wordmark"))
         head.addStretch(1)
+        head.addLayout(switch)
         head.addWidget(self.menu_button)
         layout.addLayout(head)
         layout.addSpacing(20)
 
         self.add_button = button(variant="ghost")
         self.add_button.setFixedSize(32, 32)
-        self.add_button.setToolTip("Добавить файлы (Ctrl+O)")
+        self.add_button.setToolTip(T("Добавить файлы (Ctrl+O)", "Add files (Ctrl+O)"))
         self.add_button.clicked.connect(self._choose_files)
         self.link_button = button(variant="ghost")
         self.link_button.setFixedSize(32, 32)
-        self.link_button.setToolTip("Добавить ссылку на видео (Ctrl+V)")
+        self.link_button.setToolTip(T("Добавить ссылку на видео (Ctrl+V)", "Add a link to a video (Ctrl+V)"))
         self.link_button.clicked.connect(self._open_link_field)
         files_head = QHBoxLayout()
         files_head.setContentsMargins(4, 0, 0, 0)
         files_head.setSpacing(0)
-        files_head.addWidget(label("Файлы", "section"))
+        files_head.addWidget(label(T("Файлы", "Files"), "section"))
         files_head.addStretch(1)
         files_head.addWidget(self.add_button)
         files_head.addWidget(self.link_button)
@@ -256,7 +341,9 @@ class MainWindow(QMainWindow):
         layout.addSpacing(8)
 
         self.link_field = SearchField()
-        self.link_field.setPlaceholderText("Вставьте ссылку — Ctrl+V, затем Enter")
+        self.link_field.setPlaceholderText(
+            T("Вставьте ссылку — Ctrl+V, затем Enter", "Paste a link: Ctrl+V, then Enter")
+        )
         self.link_field.next_requested.connect(self._submit_link)
         self.link_field.previous_requested.connect(self._submit_link)
         self.link_field.close_requested.connect(self._close_link_field)
@@ -276,7 +363,9 @@ class MainWindow(QMainWindow):
         self.files.setSelectionMode(QListWidget.SelectionMode.SingleSelection)
         self.files.currentItemChanged.connect(self._on_current_changed)
 
-        self.files_hint = label("Здесь появятся файлы,\nкоторые вы добавите", "muted")
+        self.files_hint = label(
+            T("Здесь появятся файлы,\nкоторые вы добавите", "The files you add\nwill appear here"), "muted"
+        )
         self.files_hint.setContentsMargins(4, 4, 0, 0)
         self.files_hint.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
         self.files_stack = QStackedWidget()
@@ -287,34 +376,44 @@ class MainWindow(QMainWindow):
         layout.addWidget(divider())
         layout.addSpacing(16)
 
-        self.language = Combo(LANGUAGES)
-        self.language.setToolTip("На каком языке говорят в записи")
-        self.quality = Combo(QUALITIES)
-        self.quality.setToolTip(
+        self.language = Combo(spoken_languages())
+        self.language.setToolTip(T("На каком языке говорят в записи", "The language spoken in the recording"))
+        self.quality = Combo(qualities())
+        self.quality.setToolTip(T(
             "Точно — надёжнее на шумных записях и когда говорят одновременно\n"
-            "Быстро — быстрее, на чистой речи почти не уступает"
-        )
-        self.speakers = Combo(SPEAKER_OPTIONS)
-        self.speakers.setToolTip(
-            "Сколько человек говорит в записи\nЕсли знаете точно — укажите, так надёжнее"
-        )
+            "Быстро — быстрее, на чистой речи почти не уступает",
+            "Accurate: better with noise and when people talk at the same time\n"
+            "Fast: quicker, and almost as good on clear speech",
+        ))
+        self.quality.currentIndexChanged.connect(self._refresh_message)
+        self.speakers = Combo(speaker_options())
+        self.speakers.setToolTip(T(
+            "Сколько человек говорит в записи\nЕсли знаете точно — укажите, так надёжнее",
+            "How many people speak in the recording\nIf you know the number, set it: the result is more reliable",
+        ))
         grid = QGridLayout()
         grid.setContentsMargins(4, 0, 0, 0)
         grid.setHorizontalSpacing(12)
         grid.setVerticalSpacing(8)
         grid.setColumnStretch(1, 1)
         for row, (text, widget) in enumerate(
-            (("Язык", self.language), ("Качество", self.quality), ("Говорящие", self.speakers))
+            (
+                (T("Язык", "Language"), self.language),
+                (T("Качество", "Quality"), self.quality),
+                (T("Говорящие", "Speakers"), self.speakers),
+            )
         ):
             grid.addWidget(label(text, "label"), row, 0)
             grid.addWidget(widget, row, 1)
         layout.addLayout(grid)
         layout.addSpacing(12)
 
-        self.timestamps = QCheckBox("Время у реплик")
+        self.timestamps = QCheckBox(T("Время у реплик", "Show the times"))
         self.timestamps.toggled.connect(self._render_selected)
-        self.autosave = QCheckBox("Сохранять .txt рядом с файлом")
-        self.autosave.setToolTip("Текст по ссылке сохраняется в папку «Загрузки»")
+        self.autosave = QCheckBox(T("Сохранять .txt рядом с файлом", "Save .txt next to the file"))
+        self.autosave.setToolTip(T(
+            "Текст по ссылке сохраняется в папку «Загрузки»", "The text of a link goes to the Downloads folder"
+        ))
         checks = QVBoxLayout()
         checks.setContentsMargins(4, 0, 0, 0)
         checks.setSpacing(0)
@@ -323,10 +422,10 @@ class MainWindow(QMainWindow):
         layout.addLayout(checks)
         layout.addSpacing(16)
 
-        self.convert_button = button("Конвертировать", "primary")
+        self.convert_button = button(T("Конвертировать", "Convert"), "primary")
         self.convert_button.clicked.connect(self._convert)
         self.stop_button = button(variant="stop")
-        self.stop_button.setToolTip("Остановить")
+        self.stop_button.setToolTip(T("Остановить", "Stop"))
         self.stop_button.clicked.connect(self._stop)
         self.stop_button.setVisible(False)
         actions = QHBoxLayout()
@@ -355,17 +454,22 @@ class MainWindow(QMainWindow):
         zone = QVBoxLayout(self.dropzone)
         zone.setSpacing(0)
         zone.addStretch(5)
-        headline = label("Перетащите сюда запись, видео или документ", "headline")
+        headline = label(
+            T("Перетащите сюда запись, видео или документ", "Drop a recording, video or document here"), "headline"
+        )
         headline.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         zone.addWidget(headline)
         zone.addSpacing(8)
-        sub = label("Или вставьте ссылку на видео — Ctrl+V. Распознавание идёт на этом компьютере", "secondary")
+        sub = label(T(
+            "Или вставьте ссылку на видео — Ctrl+V. Распознавание идёт на этом компьютере",
+            "Or paste a link to a video: Ctrl+V. The recognition runs on this PC",
+        ), "secondary")
         sub.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         zone.addWidget(sub)
         zone.addSpacing(24)
-        choose = button("Выбрать файлы")
+        choose = button(T("Выбрать файлы", "Choose files"))
         choose.clicked.connect(self._choose_files)
-        paste = button("Добавить ссылку")
+        paste = button(T("Добавить ссылку", "Add a link"))
         paste.clicked.connect(self._open_link_field)
         choices = QHBoxLayout()
         choices.setSpacing(8)
@@ -375,7 +479,10 @@ class MainWindow(QMainWindow):
         choices.addStretch(1)
         zone.addLayout(choices)
         zone.addSpacing(24)
-        formats = label("mp3 · wav · m4a · mp4 · mkv · pdf · docx · YouTube и другие сайты", "meta")
+        formats = label(
+            "mp3 · wav · m4a · mp4 · mkv · pdf · docx · "
+            + T("YouTube и другие сайты", "YouTube and other sites"), "meta",
+        )
         formats.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         zone.addWidget(formats)
         zone.addStretch(6)
@@ -402,11 +509,11 @@ class MainWindow(QMainWindow):
 
         self.search_button = button(variant="ghost")
         self.search_button.setFixedSize(32, 32)
-        self.search_button.setToolTip("Найти в тексте (Ctrl+F)")
+        self.search_button.setToolTip(T("Найти в тексте (Ctrl+F)", "Find in the text (Ctrl+F)"))
         self.search_button.clicked.connect(self._open_search)
-        self.copy_button = button("Копировать", with_icon=True)
+        self.copy_button = button(T("Копировать", "Copy"), with_icon=True)
         self.copy_button.clicked.connect(self._copy)
-        self.save_button = button("Сохранить", with_icon=True)
+        self.save_button = button(T("Сохранить", "Save"), with_icon=True)
         self.save_button.clicked.connect(self._save)
         header = QHBoxLayout()
         header.setSpacing(8)
@@ -426,11 +533,13 @@ class MainWindow(QMainWindow):
         self.speaker_scroll.setFixedHeight(24)
         self.speaker_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.speaker_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.view_combo = Combo([(None, "Оригинал")])
-        self.view_combo.setToolTip("Какую версию текста показывать")
+        self.view_combo = Combo([(None, T("Оригинал", "Original"))])
+        self.view_combo.setToolTip(T("Какую версию текста показывать", "Which version of the text to show"))
         self.view_combo.currentIndexChanged.connect(self._on_view_changed)
-        self.translate_button = button("Перевести", with_icon=True)
-        self.translate_button.setToolTip("Перевести текст — на этом компьютере, без интернета")
+        self.translate_button = button(T("Перевести", "Translate"), with_icon=True)
+        self.translate_button.setToolTip(T(
+            "Перевести текст — на этом компьютере, без интернета", "Translate the text on this PC, without the internet"
+        ))
         self.translate_button.clicked.connect(self._open_translate_menu)
         self.tools_row = QWidget()
         self.tools_row.setMaximumWidth(960)
@@ -465,17 +574,17 @@ class MainWindow(QMainWindow):
         self.search_field.close_requested.connect(self._close_search)
         self.search_prev = button(variant="ghost")
         self.search_prev.setFixedSize(32, 32)
-        self.search_prev.setToolTip("Предыдущее (Shift+Enter)")
+        self.search_prev.setToolTip(T("Предыдущее (Shift+Enter)", "Previous (Shift+Enter)"))
         self.search_prev.clicked.connect(lambda: self._step_search(-1))
         self.search_next = button(variant="ghost")
         self.search_next.setFixedSize(32, 32)
-        self.search_next.setToolTip("Следующее (Enter)")
+        self.search_next.setToolTip(T("Следующее (Enter)", "Next (Enter)"))
         self.search_next.clicked.connect(lambda: self._step_search(1))
         self.search_count = label("", "meta")
         self.search_count.setFont(theme.mono_font(12))
         self.search_close = button(variant="ghost")
         self.search_close.setFixedSize(32, 32)
-        self.search_close.setToolTip("Закрыть поиск (Esc)")
+        self.search_close.setToolTip(T("Закрыть поиск (Esc)", "Close the search (Esc)"))
         self.search_close.clicked.connect(self._close_search)
         search.addWidget(self.search_field)
         search.addSpacing(4)
@@ -511,24 +620,28 @@ class MainWindow(QMainWindow):
         range_layout = QVBoxLayout(self.range_panel)
         range_layout.setContentsMargins(0, 24, 0, 0)
         range_layout.setSpacing(8)
-        range_layout.addWidget(label("Какую часть расшифровать", "section"))
+        range_layout.addWidget(label(T("Какую часть расшифровать", "Which part to transcribe"), "section"))
         fields = QHBoxLayout()
         fields.setSpacing(8)
-        self.range_start = TimeField("начало")
-        self.range_end = TimeField("конец")
+        self.range_start = TimeField(T("начало", "start"))
+        self.range_end = TimeField(T("конец", "end"))
         self.range_start.editingFinished.connect(self._on_range_edited)
         self.range_end.editingFinished.connect(self._on_range_edited)
-        self.mark_start = button("Начало здесь")
-        self.mark_start.setToolTip("Начать с того места, где сейчас стоит проигрыватель")
+        self.mark_start = button(T("Начало здесь", "Start here"))
+        self.mark_start.setToolTip(T(
+            "Начать с того места, где сейчас стоит проигрыватель", "Start at the place where the player is now"
+        ))
         self.mark_start.clicked.connect(lambda: self._mark_range("start"))
-        self.mark_end = button("Конец здесь")
-        self.mark_end.setToolTip("Закончить на том месте, где сейчас стоит проигрыватель")
+        self.mark_end = button(T("Конец здесь", "End here"))
+        self.mark_end.setToolTip(T(
+            "Закончить на том месте, где сейчас стоит проигрыватель", "End at the place where the player is now"
+        ))
         self.mark_end.clicked.connect(lambda: self._mark_range("end"))
-        self.range_clear = button("Весь файл", "text")
+        self.range_clear = button(T("Весь файл", "Whole file"), "text")
         self.range_clear.clicked.connect(self._clear_range)
-        fields.addWidget(label("с", "label"))
+        fields.addWidget(label(T("с", "from"), "label"))
         fields.addWidget(self.range_start)
-        fields.addWidget(label("до", "label"))
+        fields.addWidget(label(T("до", "to"), "label"))
         fields.addWidget(self.range_end)
         fields.addSpacing(8)
         fields.addWidget(self.mark_start)
@@ -613,7 +726,8 @@ class MainWindow(QMainWindow):
     def _restore_settings(self) -> None:
         s = self._settings
         self.language.set_value(s.value("language", "auto"))
-        self.quality.set_value(s.value("quality", "accurate"))
+        # На процессоре точная модель очень медленная, поэтому сначала там «Быстро».
+        self.quality.set_value(s.value("quality", "accurate" if nvidia_folders() else "fast"))
         speakers = s.value("speakers", "auto")
         self.speakers.set_value(int(speakers) if str(speakers).isdigit() else speakers)
         self.timestamps.setChecked(s.value("timestamps", True, type=bool))
@@ -622,9 +736,6 @@ class MainWindow(QMainWindow):
             self.player.set_rate(float(s.value("rate", 1.0)))
         except (TypeError, ValueError):
             self.player.set_rate(1.0)
-        geometry = s.value("geometry")
-        if geometry is not None:
-            self.restoreGeometry(geometry)
 
     def _store_settings(self) -> None:
         s = self._settings
@@ -671,7 +782,7 @@ class MainWindow(QMainWindow):
         if first_new:
             self._select(first_new)
         self._refresh_actions()
-        log.info("получено путей: %d, файлов в очереди: %d", len(paths), len(self._items))
+        log.info("got %d paths, %d files in the list", len(paths), len(self._items))
 
     def add_paths_and_raise(self, paths: list[str]) -> None:
         self.add_paths(paths)
@@ -701,7 +812,7 @@ class MainWindow(QMainWindow):
         if first:
             self._select(first)
         self._refresh_actions()
-        log.info("получено ссылок: %d, файлов в очереди: %d", len(urls), len(self._items))
+        log.info("got %d links, %d files in the list", len(urls), len(self._items))
 
     def _add_link(self, url: str) -> str:
         for existing in self._items.values():
@@ -731,9 +842,10 @@ class MainWindow(QMainWindow):
         item = self._items.get(item_id)
         if item is None:
             return
-        if item.dirty and not self._confirm(
-            f"В тексте «{item.name}» есть несохранённые правки. Убрать файл из списка?"
-        ):
+        if item.dirty and not self._confirm(T(
+            f"В тексте «{item.name}» есть несохранённые правки. Убрать файл из списка?",
+            f"The text of “{item.name}” has unsaved edits. Remove the file from the list?",
+        )):
             return
         self._items.pop(item_id)
         if item.state in ("queued", "running"):
@@ -780,7 +892,9 @@ class MainWindow(QMainWindow):
         patterns = " ".join(f"*{ext}" for ext in sorted(SUPPORTED_EXTENSIONS))
         start = self._settings.value("last_folder", str(Path.home()))
         paths, _ = QFileDialog.getOpenFileNames(
-            self, "Выберите файлы", start, f"Записи, видео и документы ({patterns});;Все файлы (*)"
+            self, T("Выберите файлы", "Choose files"), start,
+            T("Записи, видео и документы", "Recordings, videos and documents")
+            + f" ({patterns});;" + T("Все файлы", "All files") + " (*)",
         )
         if paths:
             self._settings.setValue("last_folder", str(Path(paths[0]).parent))
@@ -830,7 +944,10 @@ class MainWindow(QMainWindow):
         item = self._items.get(item_id)
         if item is None or item.kind is None or item.state in ("queued", "running"):
             return
-        if item.history and not self._confirm("Ваши правки в тексте пропадут. Конвертировать файл заново?"):
+        if item.history and not self._confirm(T(
+            "Ваши правки в тексте пропадут. Конвертировать файл заново?",
+            "Your edits in the text will be lost. Convert the file again?",
+        )):
             return
         if self.player.source == item.path:
             self.player.unload()
@@ -877,14 +994,11 @@ class MainWindow(QMainWindow):
         item, translation = self._job_item(item_id)
         if item is None:
             return
-        if translation:
-            item.stage, item.value = stage, value
-            item.detail = f"{done // 1_000_000} из {total // 1_000_000} МБ" if total else ""
-            self._update_row(item)
-            return
         item.stage, item.value = stage, value
-        item.detail = f"{done // 1_000_000} из {total // 1_000_000} МБ" if total else ""
+        item.detail = amount(done, total) if total else ""
         self._update_row(item)
+        if translation:
+            return
         if item_id == self._selected:
             self.meta.set_full_text(self._meta_text(item))
 
@@ -923,7 +1037,9 @@ class MainWindow(QMainWindow):
             if item.id == self._selected:
                 self._refresh_speakers(item)
             self._refresh_actions()
-            QMessageBox.warning(self, APP_TITLE, f"Не удалось перевести.\n{message}")
+            QMessageBox.warning(
+                self, app_title(), T("Не удалось перевести.", "The translation did not work.") + f"\n{message}"
+            )
             return
         item.state, item.error = "error", message
         self._update_row(item)
@@ -941,12 +1057,12 @@ class MainWindow(QMainWindow):
     def _status_text(self, item: Item) -> tuple[str, str]:
         if item.state == "new":
             if item.start is not None or item.end is not None:
-                return f"ждёт запуска · {range_label(item.start, item.end)}", ""
-            return "ждёт запуска", ""
+                return T("ждёт запуска", "waiting") + f" · {range_label(item.start, item.end)}", ""
+            return T("ждёт запуска", "waiting for Convert"), ""
         if item.state == "queued":
-            return "в очереди", ""
+            return T("в очереди", "in the queue"), ""
         if item.state == "running":
-            stage = STAGES.get(item.stage, "готовлюсь")
+            stage = stage_name(item.stage)
             if item.stage == "download" and item.detail:
                 return f"{stage} · {item.detail}", "active"
             if item.stage == "fetch":
@@ -955,9 +1071,10 @@ class MainWindow(QMainWindow):
                 return f"{stage} · {int(item.value * 100)}%", "active"
             return stage, "active"
         if item.state == "done" and item.translating:
-            stage = {"download": "скачиваю модель перевода", "load": "загружаю модель перевода"}.get(
-                item.stage, "перевожу"
-            )
+            stage = {
+                "download": T("скачиваю модель перевода", "downloading the translation model"),
+                "load": T("загружаю модель перевода", "loading the translation model"),
+            }.get(item.stage, T("перевожу", "translating"))
             if item.stage == "download" and item.detail:
                 return f"{stage} · {item.detail}", "active"
             if item.stage == "translate":
@@ -966,9 +1083,9 @@ class MainWindow(QMainWindow):
         if item.state == "done":
             result = item.result or {}
             if result.get("kind") == "media":
-                return f"готово · {duration_label(result.get('duration', 0))}", ""
-            return "готово", ""
-        return "ошибка", "error"
+                return T("готово", "done") + f" · {duration_label(result.get('duration', 0))}", ""
+            return T("готово", "done"), ""
+        return T("ошибка", "error"), "error"
 
     def _update_row(self, item: Item) -> None:
         row = self._rows.get(item.id)
@@ -993,23 +1110,23 @@ class MainWindow(QMainWindow):
         parts: list[str] = [host_of(item.url)] if item.url else []
         if result["kind"] == "media":
             if result.get("range"):
-                parts.append("фрагмент " + range_label(*result["range"]))
+                parts.append(T("фрагмент", "part") + " " + range_label(*result["range"]))
             parts.append(duration_label(result["duration"]))
-            code = result.get("language") or ""
-            parts.append(LANGUAGE_NAMES.get(code, code))
+            parts.append(language_name(result.get("language") or ""))
             count = len(self._speaker_ids(item))
             if count == 1:
-                parts.append("1 говорящий")
+                parts.append(T("1 говорящий", "1 speaker"))
             elif count > 1:
-                parts.append(f"{count} говорящих")
+                parts.append(T(f"{count} говорящих", f"{count} speakers"))
         else:
-            parts.append(f"{len(result.get('text', '')):,} знаков".replace(",", " "))
+            size = f"{len(result.get('text', '')):,}"
+            parts.append(T(size.replace(",", " ") + " знаков", size + " characters"))
         if item.view:
-            parts.append(f"перевод: {LANGUAGE_NAMES.get(item.view, item.view)}")
+            parts.append(T("перевод", "translation") + f": {language_name(item.view)}")
         if item.dirty:
-            parts.append("правки не сохранены")
+            parts.append(T("правки не сохранены", "edits are not saved"))
         elif item.saved_path is not None:
-            parts.append(f"сохранено: {item.saved_path.name}")
+            parts.append(T("сохранено", "saved") + f": {item.saved_path.name}")
         return " · ".join(part for part in parts if part)
 
     def _utterances(self, item: Item, original: bool = False) -> list[Utterance]:
@@ -1038,7 +1155,7 @@ class MainWindow(QMainWindow):
             found = {lang for u in result.get("utterances", []) for lang in (u.get("tr") or {})}
         else:
             found = set(result.get("translations") or {})
-        return [lang for lang, _title in TRANSLATION_TARGETS if lang in found]
+        return [lang for lang in TRANSLATION_TARGETS if lang in found]
 
     def _fill_view_combo(self, item: Item, languages: list[str]) -> None:
         if item.view not in languages:
@@ -1046,7 +1163,7 @@ class MainWindow(QMainWindow):
         combo = self.view_combo
         combo.blockSignals(True)
         combo.clear()
-        combo.addItem("Оригинал", None)
+        combo.addItem(T("Оригинал", "Original"), None)
         for lang in languages:
             combo.addItem(TRANSLATION_NAMES.get(lang, lang), lang)
         combo.set_value(item.view)
@@ -1069,7 +1186,9 @@ class MainWindow(QMainWindow):
         done = item.state == "done"
         self.translate_button.setVisible(done)
         self.translate_button.setEnabled(done and item.translating is None)
-        self.translate_button.setText(ICON_GAP + ("Перевожу…" if item.translating else "Перевести"))
+        self.translate_button.setText(
+            ICON_GAP + (T("Перевожу…", "Translating…") if item.translating else T("Перевести", "Translate"))
+        )
         languages = self._translation_languages(item) if done else []
         self._fill_view_combo(item, languages)
         self.view_combo.setVisible(bool(languages))
@@ -1118,18 +1237,7 @@ class MainWindow(QMainWindow):
             bar.setValue(bar.maximum())
         else:
             self._starts = []
-            titles = {
-                "new": (
-                    ("Видео ждёт запуска", "Выберите настройки слева и нажмите «Конвертировать» — "
-                     "звук скачается и расшифруется")
-                    if item.url else
-                    ("Файл ждёт запуска", "Выберите настройки слева и нажмите «Конвертировать»")
-                ),
-                "queued": ("Файл в очереди", "Он начнётся, когда закончатся предыдущие"),
-                "running": ("Читаю документ", ""),
-                "error": ("Не получилось", item.error),
-            }
-            title, text = titles[item.state]
+            title, text = self._message(item)
             self.message_title.setText(title)
             self.message_text.setText(text)
             self.body.setCurrentIndex(1)
@@ -1139,6 +1247,40 @@ class MainWindow(QMainWindow):
                 self._update_search_count()
             else:
                 self._close_search()
+
+    def _message(self, item: Item) -> tuple[str, str]:
+        """Заголовок и пояснение на месте текста, пока его ещё нет."""
+        if item.state == "queued":
+            return (T("Файл в очереди", "The file is in the queue"),
+                    T("Он начнётся, когда закончатся предыдущие", "It starts when the files before it are done"))
+        if item.state == "running":
+            return T("Читаю документ", "Reading the document"), ""
+        if item.state == "error":
+            return T("Не получилось", "It did not work"), item.error
+        if item.url:
+            title = T("Видео ждёт запуска", "The video is waiting to start")
+            text = T(
+                "Выберите настройки слева и нажмите «Конвертировать» — звук скачается и расшифруется",
+                "Choose the settings on the left and press Convert: the sound is downloaded and transcribed",
+            )
+        else:
+            title = T("Файл ждёт запуска", "The file is waiting to start")
+            text = T(
+                "Выберите настройки слева и нажмите «Конвертировать»",
+                "Choose the settings on the left and press Convert",
+            )
+        size = models.whisper_to_download(self.quality.value()) if item.kind != "document" else 0
+        if size:  # гигабайты не должны начать качаться неожиданно
+            text += "\n" + T(
+                f"Сначала один раз скачается модель речи для этого качества, {gigabytes(size)}",
+                f"First the speech model for this quality is downloaded, once: {gigabytes(size)}",
+            )
+        return title, text
+
+    def _refresh_message(self, *_args) -> None:
+        item = self._current_item()
+        if item is not None and item.state == "new":
+            self.message_text.setText(self._message(item)[1])
 
     def _render(self, item: Item) -> None:
         result = item.result or {}
@@ -1214,7 +1356,8 @@ class MainWindow(QMainWindow):
         if item.translating:
             QToolTip.showText(
                 self.sheet.mapToGlobal(self.sheet.rect().center()),
-                "Пока идёт перевод, текст менять нельзя", self.sheet,
+                T("Пока идёт перевод, текст менять нельзя", "The text cannot be changed while it is being translated"),
+                self.sheet,
             )
             return
         utterances = item.result["utterances"]
@@ -1269,23 +1412,23 @@ class MainWindow(QMainWindow):
         item = self._current_item()
         menu = styled_menu(self)
         if self.sheet.textCursor().hasSelection():
-            menu.addAction("Копировать выделенное").triggered.connect(self.sheet.copy)
+            menu.addAction(T("Копировать выделенное", "Copy the selection")).triggered.connect(self.sheet.copy)
         if item is not None and item.is_media_done and index >= 0:
             utterances = item.result["utterances"]
             if index < len(utterances):
                 paragraph = utterances[index]
                 if not menu.isEmpty():
                     menu.addSeparator()
-                menu.addAction("Слушать отсюда").triggered.connect(
+                menu.addAction(T("Слушать отсюда", "Listen from here")).triggered.connect(
                     lambda: self._play_paragraph(index)
                 )
-                menu.addAction("Исправить текст\tдвойной щелчок").triggered.connect(
+                menu.addAction(T("Исправить текст\tдвойной щелчок", "Edit the text\tdouble-click")).triggered.connect(
                     lambda: self.sheet.start_edit(index)
                 )
                 ids = self._speaker_ids(item)
                 if ids:
                     who = styled_menu(menu)
-                    who.setTitle("Это сказал(а)")
+                    who.setTitle(T("Это сказал(а)", "Said by"))
                     for speaker in ids:
                         action = who.addAction(speaker_name(speaker, item.names))
                         action.setCheckable(True)
@@ -1294,24 +1437,24 @@ class MainWindow(QMainWindow):
                             lambda _checked=False, s=speaker: self._set_speaker(index, s)
                         )
                     who.addSeparator()
-                    who.addAction("Новый говорящий").triggered.connect(
+                    who.addAction(T("Новый говорящий", "A new speaker")).triggered.connect(
                         lambda: self._set_speaker(index, max(ids) + 1)
                     )
                     menu.addMenu(who)
                 shown = self._utterances(item)[index].text
-                menu.addAction("Копировать абзац").triggered.connect(
+                menu.addAction(T("Копировать абзац", "Copy the paragraph")).triggered.connect(
                     lambda: QGuiApplication.clipboard().setText(shown)
                 )
                 menu.addSeparator()
-                menu.addAction("Удалить абзац").triggered.connect(
+                menu.addAction(T("Удалить абзац", "Delete the paragraph")).triggered.connect(
                     lambda: self._delete_paragraph(index)
                 )
         if item is not None and item.history:
             if not menu.isEmpty():
                 menu.addSeparator()
-            menu.addAction("Отменить последнюю правку\tCtrl+Z").triggered.connect(self._undo)
+            menu.addAction(T("Отменить последнюю правку\tCtrl+Z", "Undo the last edit\tCtrl+Z")).triggered.connect(self._undo)
         if menu.isEmpty():
-            menu.addAction("Выделить всё").triggered.connect(self.sheet.selectAll)
+            menu.addAction(T("Выделить всё", "Select all")).triggered.connect(self.sheet.selectAll)
         return menu
 
     # ------------------------------------------------------------------ #
@@ -1345,9 +1488,9 @@ class MainWindow(QMainWindow):
         if not self.search_field.text().strip():
             text = ""
         elif total == 0:
-            text = "нет совпадений"
+            text = T("нет совпадений", "no matches")
         else:
-            text = f"{current} из {total}"
+            text = T(f"{current} из {total}", f"{current} of {total}")
         self.search_count.setText(text)
         self.search_prev.setEnabled(total > 1)
         self.search_next.setEnabled(total > 1)
@@ -1374,7 +1517,7 @@ class MainWindow(QMainWindow):
             text = self._srt_of(item) if srt else self._text_of(item, original)
             target.write_text(text, encoding="utf-8")
         except OSError as exc:
-            log.warning("не удалось сохранить %s: %s", target, exc)
+            log.warning("could not save %s: %s", target, exc)
             return False
         item.saved_path, item.dirty = target, False
         return True
@@ -1384,32 +1527,38 @@ class MainWindow(QMainWindow):
         if item is None or item.state != "done":
             return
         QGuiApplication.clipboard().setText(self._text_of(item))
-        self.copy_button.setText(ICON_GAP + "Скопировано")
-        QTimer.singleShot(1500, lambda: self.copy_button.setText(ICON_GAP + "Копировать"))
+        self.copy_button.setText(ICON_GAP + T("Скопировано", "Copied"))
+        QTimer.singleShot(1500, lambda: self.copy_button.setText(ICON_GAP + T("Копировать", "Copy")))
 
     def _save(self) -> None:
         item = self._current_item()
         if item is None or item.state != "done":
             return
         self.sheet.commit_edit()
-        filters = "Текст (*.txt)"
+        text_filter = T("Текст", "Text") + " (*.txt)"
+        srt_filter = T("Субтитры", "Subtitles") + " (*.srt)"
+        filters = text_filter
         if (item.result or {}).get("kind") == "media":
-            filters += ";;Субтитры (*.srt)"
+            filters += ";;" + srt_filter
         suffix = f" ({item.view})" if item.view else ""  # перевод — с пометкой языка
         if item.url or item.path is None:
-            folder = Path(self._settings.value("save_folder", str(Path.home() / "Documents")))
+            folder = Path(self._settings.value("save_folder", str(_user_folder("Documents"))))
             suggested = str(folder / f"{safe_filename(item.name)}{suffix}.txt")
         else:
             suggested = str(item.path.with_name(f"{item.path.stem}{suffix}.txt"))
-        path, chosen = QFileDialog.getSaveFileName(self, "Сохранить текст", suggested, filters)
+        path, chosen = QFileDialog.getSaveFileName(
+            self, T("Сохранить текст", "Save the text"), suggested, filters
+        )
         if not path:
             return
         target = Path(path)
-        as_srt = target.suffix.lower() == ".srt" or (chosen.startswith("Субтитры") and not target.suffix)
+        as_srt = target.suffix.lower() == ".srt" or (chosen == srt_filter and not target.suffix)
         if not target.suffix:
             target = target.with_suffix(".srt" if as_srt else ".txt")
         if not self._write(item, target, as_srt):
-            QMessageBox.warning(self, APP_TITLE, f"Не удалось сохранить файл\n{target}")
+            QMessageBox.warning(
+                self, app_title(), T("Не удалось сохранить файл", "The file could not be saved") + f"\n{target}"
+            )
             return
         item.autosaved = False  # дальше правки не пишутся молча в другой файл
         self._settings.setValue("save_folder", str(target.parent))
@@ -1417,9 +1566,7 @@ class MainWindow(QMainWindow):
 
     def _autosave(self, item: Item) -> None:
         if item.url or item.path is None:
-            downloads = Path.home() / "Downloads"
-            folder = downloads if downloads.is_dir() else Path.home() / "Documents"
-            base = folder / f"{safe_filename(item.name)}.txt"
+            base = _user_folder("Download") / f"{safe_filename(item.name)}.txt"
         else:
             base = item.path.with_suffix(".txt")
         target = base
@@ -1443,47 +1590,74 @@ class MainWindow(QMainWindow):
         if item is None:
             return None
         menu = styled_menu(self)
-        again = menu.addAction("Конвертировать заново")
+        again = menu.addAction(T("Конвертировать заново", "Convert again"))
         again.setEnabled(item.state in ("done", "error") and item.kind is not None)
         again.triggered.connect(lambda: self._again(item_id))
         if item.url:
-            menu.addAction("Открыть ссылку в браузере").triggered.connect(
+            menu.addAction(T("Открыть ссылку в браузере", "Open the link in the browser")).triggered.connect(
                 lambda: QDesktopServices.openUrl(QUrl(item.url))
             )
-            menu.addAction("Копировать ссылку").triggered.connect(
+            menu.addAction(T("Копировать ссылку", "Copy the link")).triggered.connect(
                 lambda: QGuiApplication.clipboard().setText(item.url)
             )
         else:
-            show = menu.addAction("Показать в папке")
+            show = menu.addAction(T("Показать в папке", "Show in the folder"))
             show.triggered.connect(lambda: self._reveal(item.path))
         menu.addSeparator()
-        remove = menu.addAction("Убрать из списка")
+        remove = menu.addAction(T("Убрать из списка", "Remove from the list"))
         remove.triggered.connect(lambda: self._remove(item_id))
         return menu
 
     def _open_app_menu(self) -> None:
+        self._build_app_menu(shellmenu.installed()).exec(
+            self.menu_button.mapToGlobal(self.menu_button.rect().bottomLeft())
+        )
+
+    def _build_app_menu(self, in_explorer: bool):
         menu = styled_menu(self)
-        toggle = QAction("Пункт «Конвертировать в txt» в меню правой кнопки", menu)
+        toggle = QAction(T(
+            "Пункт «Конвертировать в txt» в меню правой кнопки",
+            "“Convert to txt” in the right-click menu of files",
+        ), menu)
         toggle.setCheckable(True)
-        toggle.setChecked(shellmenu.installed())
-        toggle.toggled.connect(self._toggle_context_menu)
+        toggle.setChecked(in_explorer)
+        toggle.toggled.connect(self.set_context_menu)
         menu.addAction(toggle)
         menu.addSeparator()
-        update = menu.addAction("Обновить загрузчик видео")
+        update = menu.addAction(T("Обновить загрузчик видео", "Update the video downloader"))
         update.setEnabled(self._updater is None and not self._runner.running)
         update.triggered.connect(self._update_downloader)
+        if launcher_exe().is_file():  # в исходниках его нет, пока не запущен build.cmd
+            menu.addAction(
+                T("Исправить или сменить библиотеки…", "Repair or change the libraries…")
+            ).triggered.connect(self._open_setup)
         menu.addSeparator()
-        menu.addAction("Папка с моделями").triggered.connect(lambda: self._open_folder(models_dir()))
-        menu.addAction("Журнал работы").triggered.connect(lambda: self._open_folder(log_dir()))
-        menu.exec(self.menu_button.mapToGlobal(self.menu_button.rect().bottomLeft()))
+        menu.addAction(T("Папка с моделями", "Folder with the models")).triggered.connect(
+            lambda: self._open_folder(models_dir())
+        )
+        menu.addAction(T("Журнал работы", "Log files")).triggered.connect(lambda: self._open_folder(log_dir()))
+        menu.addSeparator()
+        menu.addAction(T(f"Версия {__version__} на GitHub", f"Version {__version__} on GitHub")).triggered.connect(
+            lambda: QDesktopServices.openUrl(QUrl(PROJECT_PAGE))
+        )
+        return menu
 
-    def _toggle_context_menu(self, enabled: bool) -> None:
+    def set_context_menu(self, enabled: bool) -> None:
         try:
             shellmenu.install() if enabled else shellmenu.uninstall()
         except OSError as exc:
-            QMessageBox.warning(self, APP_TITLE, f"Не удалось изменить меню правой кнопки\n{exc}")
+            QMessageBox.warning(
+                self, app_title(),
+                T("Не удалось изменить меню правой кнопки", "The right-click menu could not be changed") + f"\n{exc}",
+            )
             return
         self._settings.setValue("context_menu", enabled)
+
+    def _open_setup(self) -> None:
+        """Окно установки: сменить «процессор» на видеокарту или поставить всё заново.
+        Пока программа открыта, её библиотеки заняты, поэтому она закрывается."""
+        if self.close():
+            subprocess.Popen([str(launcher_exe()), "--setup"])
 
     @staticmethod
     def _open_folder(path: Path) -> None:
@@ -1491,8 +1665,6 @@ class MainWindow(QMainWindow):
 
     @staticmethod
     def _reveal(path: Path) -> None:
-        import subprocess
-
         subprocess.Popen(["explorer", "/select,", str(path)])
 
     # ------------------------------------------------------------------ #
@@ -1510,11 +1682,17 @@ class MainWindow(QMainWindow):
             return None
         have = self._translation_languages(item)
         menu = styled_menu(self)
-        for lang, title in TRANSLATION_TARGETS:
-            action = menu.addAction(title)
+        for lang in TRANSLATION_TARGETS:
+            action = menu.addAction(target_title(lang))
             action.setCheckable(True)
             action.setChecked(lang in have)
             action.triggered.connect(lambda _checked=False, target=lang: self._start_translation(target))
+        size = models.translator_to_download(self.quality.value())
+        if size:
+            menu.addSeparator()
+            menu.addAction(T(
+                f"Один раз скачается модель, {gigabytes(size)}", f"Downloads a model once: {gigabytes(size)}"
+            )).setEnabled(False)
         return menu
 
     def _start_translation(self, target: str) -> None:
@@ -1604,11 +1782,15 @@ class MainWindow(QMainWindow):
         if problem:
             text = problem
         elif item.start is None and item.end is None:
-            text = "Время — минуты:секунды, например 5:30 или 1:02:03. Пустые поля — вся запись"
+            text = T(
+                "Время — минуты:секунды, например 5:30 или 1:02:03. Пустые поля — вся запись",
+                "Minutes:seconds, for example 5:30 or 1:02:03. Empty fields mean the whole recording",
+            )
             if not item.playable:
-                text += ". Время можно посмотреть на странице видео"
+                text += T(". Время можно посмотреть на странице видео", ". The page of the video shows the time")
         else:
-            text = f"Будет расшифрован отрезок {range_label(item.start, item.end)}"
+            span = range_label(item.start, item.end)
+            text = T(f"Будет расшифрован отрезок {span}", f"Only this part will be transcribed: {span}")
         self.range_hint.setText(text)
 
     def _on_range_edited(self) -> None:
@@ -1620,12 +1802,15 @@ class MainWindow(QMainWindow):
         end = parse_clock(texts[1]) if texts[1] else None
         bad_start = bool(texts[0]) and start is None
         bad_end = bool(texts[1]) and end is None
-        problem = "Время пишется так: 5:30 или 1:02:03" if (bad_start or bad_end) else ""
+        problem = ""
+        if bad_start or bad_end:
+            problem = T("Время пишется так: 5:30 или 1:02:03", "Write the time like this: 5:30 or 1:02:03")
         known = self.player.duration if self.player.source == item.path else 0.0
         if not problem and known and start is not None and start >= known:
-            bad_start, problem = True, f"Запись длится {duration_label(known)}"
+            length = duration_label(known)
+            bad_start, problem = True, T(f"Запись длится {length}", f"The recording is {length} long")
         if not problem and start is not None and end is not None and end <= start:
-            bad_end, problem = True, "Конец должен быть позже начала"
+            bad_end, problem = True, T("Конец должен быть позже начала", "The end must be later than the start")
         self.range_start.set_invalid(bad_start)
         self.range_end.set_invalid(bad_end)
         if problem:
@@ -1714,7 +1899,8 @@ class MainWindow(QMainWindow):
             self._mark_link_invalid(True)
             QToolTip.showText(
                 self.link_field.mapToGlobal(self.link_field.rect().bottomLeft()),
-                "Это не похоже на ссылку. Нужна ссылка вида https://…",
+                T("Это не похоже на ссылку. Нужна ссылка вида https://…",
+                  "This does not look like a link. It should start with https://…"),
                 self.link_field,
             )
             return
@@ -1736,42 +1922,51 @@ class MainWindow(QMainWindow):
             self.title.set_full_text(item.name)
 
     def _update_downloader(self) -> None:
-        uv = shutil.which("uv")
+        own = app_dir() / "uv" / "uv.exe"  # сюда его кладёт ToText.exe, если в системе uv нет
+        uv = str(own) if own.is_file() else shutil.which("uv")
         if uv is None:
-            QMessageBox.warning(
-                self, APP_TITLE,
+            QMessageBox.warning(self, app_title(), T(
                 "Не найдена программа uv, через которую ставятся библиотеки. "
                 "Обновить загрузчик не получится",
-            )
+                "The program uv, which installs the libraries, was not found. "
+                "The downloader cannot be updated",
+            ))
             return
         python = Path(sys.executable).with_name("python.exe")
         self._updater = _Updater(self)
         self._updater.finished.connect(self._downloader_updated)
         self._updater.start(
-            [uv, "pip", "install", "--python", str(python), "--upgrade", "yt-dlp[default]"],
+            [uv, "pip", "install", "--no-config", "--no-cache", "--system-certs",
+             "--python", str(python), "--upgrade", "yt-dlp[default]"],
             python,
         )
         QToolTip.showText(
             self.menu_button.mapToGlobal(self.menu_button.rect().bottomLeft()),
-            "Обновляю загрузчик видео…", self.menu_button,
+            T("Обновляю загрузчик видео…", "Updating the video downloader…"), self.menu_button,
         )
 
     def _downloader_updated(self, ok: bool, before: str, after: str, output: str) -> None:
         self._updater = None
         if not ok:
-            log.warning("обновление загрузчика не удалось:\n%s", output)
-            QMessageBox.warning(
-                self, APP_TITLE,
+            log.warning("the downloader was not updated:\n%s", output)
+            QMessageBox.warning(self, app_title(), T(
                 "Не удалось обновить загрузчик видео. Проверьте интернет и попробуйте ещё раз",
-            )
+                "The video downloader could not be updated. Check the internet connection and try again",
+            ))
         elif before == after:
-            QMessageBox.information(self, APP_TITLE, f"У вас уже последняя версия загрузчика ({after})")
+            QMessageBox.information(self, app_title(), T(
+                f"У вас уже последняя версия загрузчика ({after})",
+                f"You already have the latest version of the downloader ({after})",
+            ))
         else:
-            QMessageBox.information(self, APP_TITLE, f"Загрузчик видео обновлён: {before} → {after}")
+            QMessageBox.information(self, app_title(), T(
+                f"Загрузчик видео обновлён: {before} → {after}",
+                f"The video downloader is updated: {before} → {after}",
+            ))
 
     def _confirm(self, question: str) -> bool:
         answer = QMessageBox.question(
-            self, APP_TITLE, question,
+            self, app_title(), question,
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
@@ -1809,22 +2004,31 @@ class MainWindow(QMainWindow):
         self.sheet.commit_edit()
         unsaved = [item for item in self._items.values() if item.dirty]
         if unsaved:
-            where = (
-                f"В тексте «{unsaved[0].name}»" if len(unsaved) == 1
-                else f"В {len(unsaved)} файлах"
-            )
-            if not self._confirm(f"{where} есть несохранённые правки. Закрыть программу без сохранения?"):
+            if len(unsaved) == 1:
+                name = unsaved[0].name
+                what = T(f"В тексте «{name}» есть несохранённые правки.", f"The text of “{name}” has unsaved edits.")
+            else:
+                count = len(unsaved)
+                what = T(f"В {count} файлах есть несохранённые правки.", f"{count} files have unsaved edits.")
+            if not self._confirm(what + T(" Закрыть программу без сохранения?", " Close the program without saving?")):
                 event.ignore()
                 return
-        if self._runner.running and not self._confirm(
-            "Идёт обработка. Остановить её и закрыть программу?"
-        ):
+        if self._runner.running and not self._confirm(T(
+            "Идёт обработка. Остановить её и закрыть программу?",
+            "A file is being converted. Stop it and close the program?",
+        )):
             event.ignore()
             return
         self._store_settings()
         self.player.unload()
         self._runner.shutdown()
         event.accept()
+
+
+def _user_folder(kind: str) -> Path:
+    """«Документы» или «Загрузки»: их могли перенести, например в OneDrive."""
+    location = getattr(QStandardPaths.StandardLocation, f"{kind}Location")
+    return Path(QStandardPaths.writableLocation(location) or Path.home())
 
 
 class _Updater(QObject):

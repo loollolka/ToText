@@ -7,6 +7,8 @@ from typing import Callable
 
 import numpy as np
 
+from .i18n import T
+
 SAMPLE_RATE = 16000
 
 
@@ -30,7 +32,10 @@ def decode_audio(
     try:
         container = av.open(str(path), mode="r")
     except Exception as exc:
-        raise NoAudioError(f"Файл не открывается как аудио или видео ({exc})") from exc
+        raise NoAudioError(T(
+            f"Файл не открывается как аудио или видео ({exc})",
+            f"The file does not open as audio or video ({exc})",
+        )) from exc
 
     begin = max(0.0, float(start or 0.0))
     finish = float(end) if end is not None and end > begin else None
@@ -39,7 +44,7 @@ def decode_audio(
     with container:
         stream = next((s for s in container.streams if s.type == "audio"), None)
         if stream is None:
-            raise NoAudioError("В файле нет звуковой дорожки")
+            raise NoAudioError(T("В файле нет звуковой дорожки", "The file has no sound"))
 
         duration = float(container.duration) / 1_000_000 if container.duration else 0.0
         # У некоторых файлов время кадров отсчитывается не от нуля.
@@ -80,7 +85,7 @@ def decode_audio(
             chunks.append(out.to_ndarray().reshape(-1).copy())
 
     if not chunks:
-        raise NoAudioError("Звуковая дорожка пустая")
+        raise NoAudioError(T("Звуковая дорожка пустая", "The sound track is empty"))
     audio = np.concatenate(chunks).astype(np.float32)
     audio /= 32768.0
     if begin > 0 or finish is not None:
@@ -89,7 +94,10 @@ def decode_audio(
         if finish is not None:
             audio = audio[: int(round((finish - begin) * SAMPLE_RATE))]
         if len(audio) < SAMPLE_RATE // 4:
-            raise NoAudioError("В выбранном отрезке нет звука — проверьте начало и конец")
+            raise NoAudioError(T(
+                "В выбранном отрезке нет звука — проверьте начало и конец",
+                "There is no sound in this part: check the start and the end",
+            ))
     if on_progress is not None:
         on_progress(1.0)
     return audio

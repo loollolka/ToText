@@ -12,6 +12,8 @@ import re
 from pathlib import Path
 from typing import Callable, Sequence
 
+from .i18n import T
+
 # Коды языков модели NLLB
 CODES = {
     "uk": "ukr_Cyrl",
@@ -26,8 +28,18 @@ CODES = {
     "cs": "ces_Latn",
     "tr": "tur_Latn",
 }
-TARGETS = [("ru", "На русский"), ("uk", "На украинский"), ("en", "На английский")]
+TARGETS = ("ru", "uk", "en")  # на какие языки переводит программа
 NAMES = {"ru": "Русский", "uk": "Українська", "en": "English"}
+
+
+def target_title(language: str) -> str:
+    """Подпись в меню «Перевести»."""
+    return {
+        "ru": T("На русский", "Into Russian"),
+        "uk": T("На украинский", "Into Ukrainian"),
+        "en": T("На английский", "Into English"),
+    }[language]
+
 
 _CYRILLIC = set("абвгдеёжзийклмнопрстуфхцчшщъыьэюяіїєґў")
 _UKRAINIAN = set("іїєґ")

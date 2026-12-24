@@ -301,6 +301,21 @@ QPushButton[variant="text"] {{
 QPushButton[variant="text"]:hover {{ color: {p.text}; background: {p.raised}; }}
 QPushButton[variant="text"]:focus {{ border: 1px solid {p.accent_ink}; }}
 
+/* EN | RU вверху слева */
+QPushButton[variant="language"] {{
+    background: transparent;
+    border: 1px solid transparent;
+    color: {p.muted};
+    padding: 0 6px;
+    min-height: 24px;
+    max-height: 24px;
+    font-size: 12px;
+    font-weight: 500;
+}}
+QPushButton[variant="language"]:hover {{ color: {p.text}; }}
+QPushButton[variant="language"][current="true"] {{ color: {p.text}; background: {p.raised}; }}
+QPushButton[variant="language"]:focus {{ border: 1px solid {p.accent_ink}; }}
+
 /* Списки выбора */
 QComboBox {{
     min-height: 30px;

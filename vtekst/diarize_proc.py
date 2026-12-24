@@ -11,12 +11,16 @@ from __future__ import annotations
 import sys
 import traceback
 
+from .i18n import load_language
 from .procio import claim_stdout, make_emitter
+from .runtime import load_cpp_runtime
 
 
 def main() -> int:
     emit = make_emitter(claim_stdout())
     try:
+        load_language()
+        load_cpp_runtime()
         pcm_path, speakers, threads = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
 
         import numpy as np

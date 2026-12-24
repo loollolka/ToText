@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
 
 from . import theme
 from .formats import default_name
+from .i18n import T
 
 ROW_HEIGHT = 52
 KIND_ICONS = {"audio": "audio-lines", "video": "film", "document": "file-text", "link": "link"}
@@ -151,7 +152,7 @@ class FileRow(QFrame):
 
         self.remove = button(variant="ghost")
         self.remove.setFixedSize(24, 24)
-        self.remove.setToolTip("Убрать из списка")
+        self.remove.setToolTip(T("Убрать из списка", "Remove from the list"))
         self.remove.clicked.connect(lambda: self.remove_requested.emit(self.item_id))
         self.remove.setVisible(False)
 
@@ -255,7 +256,7 @@ class SpeakerNames(QWidget):
             edit = _NameEdit(names.get(speaker) or default_name(speaker))
             edit.setProperty("role", "speaker")
             edit.setPlaceholderText(default_name(speaker))
-            edit.setToolTip("Впишите имя — оно появится в тексте")
+            edit.setToolTip(T("Впишите имя — оно появится в тексте", "Type a name: it will appear in the text"))
             edit.setMaxLength(40)
             edit.textChanged.connect(lambda text, s=speaker, e=edit: self._changed(s, e, text))
             self._fit(edit)
@@ -287,7 +288,7 @@ class SearchField(QLineEdit):
     def __init__(self):
         super().__init__()
         self.setProperty("role", "search")
-        self.setPlaceholderText("Найти в тексте")
+        self.setPlaceholderText(T("Найти в тексте", "Find in the text"))
         self._icon_action = None
 
     def set_icon(self, icon) -> None:
@@ -337,7 +338,10 @@ class TimeField(QLineEdit):
         self.setFont(theme.mono_font(13))
         self.setFixedWidth(96)
         self.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.setToolTip("Например 5:30 или 1:02:03. Пусто — от начала или до конца записи")
+        self.setToolTip(T(
+            "Например 5:30 или 1:02:03. Пусто — от начала или до конца записи",
+            "For example 5:30 or 1:02:03. Empty: from the beginning or to the end of the recording",
+        ))
 
     def set_invalid(self, invalid: bool) -> None:
         if self.property("invalid") != invalid:
