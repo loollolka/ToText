@@ -1,77 +1,75 @@
-# В текст
+# ToText
 
-Программа для Windows, которая переводит в текст аудио, видео, ссылки (YouTube и другие сайты) и документы. Всё работает на этом компьютере: ни сервер, ни учётные записи не нужны. Интернет нужен только для первой установки, скачивания моделей и видео по ссылкам.
+English | [Русский](README.ru.md)
 
-- Языки: украинский, русский, английский, язык можно определять автоматически.
-- Текст разбивается по говорящим, их может быть больше двух.
-- Можно расшифровать не всю запись, а отрезок (например, с `5:30` до `12:00`).
-- Есть проигрыватель: щёлкни по реплике, чтобы услышать её. Текст правится прямо в окне.
-- Можно перевести текст между украинским, русским и английским.
-- В Проводнике по правой кнопке на файле есть пункт «Конвертировать в txt».
-- Документы: PDF, Word, PowerPoint, Excel, RTF, TXT.
+A Windows program that turns recordings, videos, links (YouTube and other sites) and documents into text. Speech is recognized **on your own PC**: no account, no server, your files are not uploaded anywhere. The text is split by speakers, and you can correct it, translate it and save it as .txt or as subtitles.
 
-## Что нужно
+## Download
 
-- Windows 10 или 11, 64-битная.
-- Около 3 ГБ на библиотеки. Модели скачиваются при первом использовании режима, до 9 ГБ, если пользоваться всеми.
-- Видеокарта NVIDIA желательна (с ней в разы быстрее), но не обязательна: без неё работает на процессоре.
+**[Download ToText-Windows.zip](https://github.com/loollolka/ToText/releases/latest/download/ToText-Windows.zip)** (0.6 MB, Windows 10 or 11, 64-bit)
 
-## Установка
+The archive is small because the rest is downloaded once at the first start: 340 MB if the processor does the work, 1.7 GB for an NVIDIA graphics card. With the first recording comes a speech model, 1.6 GB (Fast) or 3.1 GB (Accurate).
 
-1. Установи **uv** (ставит Python и библиотеки). Открой PowerShell и выполни:
+1. Unpack the whole archive into a folder where it will stay: right-click it, then "Extract All".
+2. Run `ToText.exe`. The file has no paid signature, so Windows may show "Windows protected your PC": click "More info", then "Run anyway". The SHA-256 of the archive is in the release notes, and you can build the program yourself, see below.
+3. Choose "NVIDIA graphics card" or "Processor only" and press "Download and start". You do not need Python, git or administrator rights. The program opens by itself when it is ready.
+4. Drop a file into the window or paste a link with Ctrl+V, then press "Convert".
+5. To update, close the program, delete its folder and unpack the new one in the same place. Settings, libraries and models stay.
+6. To remove it, open the "⋯" menu and untick "Convert to txt" if you turned it on, close the program, then delete its folder and the folder `%LOCALAPPDATA%\VTekst`.
 
-   ```
-   winget install astral-sh.uv
-   ```
+The program starts in English. To switch to Russian, press RU at the top of the window.
 
-   После этого закрой PowerShell и открой заново.
+## Screenshots
 
-2. Скачай программу. С Git:
+| | |
+|---|---|
+| **The text, split by speakers**<br>[![Text](docs/text-en.jpg)](docs/text-en.jpg) | **Translation**<br>[![Translation](docs/translation-en.jpg)](docs/translation-en.jpg) |
+| **Only a part of a recording**<br>[![Part](docs/part-en.jpg)](docs/part-en.jpg) | **Documents; the window follows the light or dark theme of Windows**<br>[![Document](docs/document-en.jpg)](docs/document-en.jpg) |
+| **Empty window**<br>[![Start](docs/start-en.jpg)](docs/start-en.jpg) | **The first start**<br>[![First start](docs/setup-en.jpg)](docs/setup-en.jpg) |
 
-   ```
-   git clone https://github.com/loollolka/ToText.git "D:\Программы\V-Tekst"
-   ```
+The recordings, names and texts in the pictures are made up.
 
-   Без Git: на странице репозитория нажми **Code → Download ZIP** и распакуй архив в любую постоянную папку.
+## What is inside
 
-3. Первый запуск: два раза щёлкни **«В текст.bat»** в папке программы. Откроется окно установки и поставит библиотеки (около 3 ГБ, несколько минут). Потом откроется сама программа.
+- **Recordings and videos**: mp3, wav, m4a, ogg, flac, mp4, mkv, avi, mov, webm and others. Several files wait in a queue.
+- **Links**: YouTube and other sites. Only the sound is downloaded, and it is deleted after 3 days.
+- **Documents**: PDF, Word, PowerPoint, Excel, ODT, RTF, HTML, FB2, EPUB and plain text files.
+- **Languages of the speech**: English, Ukrainian, Russian, Polish, German, French, Spanish, or found automatically.
+- **Speakers**: two or more, found automatically or by a number you set. You can rename them and move a line to another speaker.
+- **A part of a recording**, for example from 5:30 to 12:00.
+- **Player**: click a line to hear it. Double-click it to correct the text, Ctrl+Z takes a correction back, Ctrl+F searches.
+- **Translation** into English, Ukrainian and Russian, also on your PC.
+- **Saving**: .txt with or without timestamps, .srt subtitles, or a .txt next to every file by itself.
+- **"Convert to txt" in the right-click menu of files**, if you want it. It is off until you turn it on, at the first start or in the "⋯" menu.
 
-4. Дальше запускай программу через **«В текст.exe»** в той же папке.
+## Requirements
 
-Папку с программой потом можно переносить: при запуске программа запоминает, где лежит, и `В текст.exe` её найдёт. Только после переноса запусти один раз «В текст.bat» из нового места.
+- **Windows 10 (version 1809 or later) or 11, 64-bit.** PCs with an ARM processor are not supported.
+- **Free space on the disk**: about 3 GB for the processor and Fast, about 5 GB for an NVIDIA card and Fast, about 13 GB with every model.
+- **Memory**: with Fast on the processor the program needed 2 GB. Accurate needs more, this was not measured.
+- **Internet** for the first start, for the models and for links. After that, files are converted without it.
+- **An NVIDIA graphics card is not required**, but with one the work goes several times faster. It has to be a GeForce GTX 16, RTX 20 or newer with 3 GB of memory or more and the driver 528.33 or newer (570.65 for RTX 50). If too little of its memory is free, the program uses the processor by itself.
+- **AMD and Intel graphics** are not used: there the processor does the work.
 
-## Модели
+## Good to know
 
-Модели скачиваются один раз, в момент первой конвертации в выбранном режиме. Ход скачивания видно в окне.
+- **Speed**: a recording of 5 minutes with quality Fast and two speakers took 11 seconds on a GeForce RTX 4060 Ti and about a minute on a Ryzen 5 7500F processor. Older PCs need more time.
+- **Mistakes**: speech recognition is wrong now and then, above all with names, noise and people talking at the same time. Read the text before you rely on it.
+- **What goes online**: the program downloads from github.com, pypi.org and huggingface.co, and from the site of a link you add. It sends no recordings, texts or statistics.
+- **A link does not work any more**: sites change, and the downloader has to follow. Open "⋯" → "Update the video downloader". Download only what you are allowed to.
+- **Translation is not for commercial use**: this is what the license of its models (NLLB-200 by Meta, CC BY-NC 4.0) says.
+- **Scans and photos** contain no text, so nothing can be taken out of them. If only some pages of a PDF are scans, the program says how many.
+- **Windows 11** shows "Convert to txt" under "Show more options".
+- **If the program does not start**, `ToText.exe` says why and offers to install the libraries again. The same window is in "⋯" → "Repair or change the libraries…".
+- **Where things are**: `%LOCALAPPDATA%\VTekst` holds the libraries (`venv`, `python`), the models, the sound from links (`downloads`), the settings and the logs. The folder of the program holds only the program and can be moved.
 
-| Для чего | «Быстро» | «Точно» |
-|---|---|---|
-| Распознавание речи (Whisper) | 1,6 ГБ | 2,9 ГБ |
-| Перевод (NLLB) | 1,4 ГБ | 3,2 ГБ |
-| Разделение по говорящим | 0,1 ГБ | 0,1 ГБ |
+## Building
 
-## Где лежат данные
+Double-click `build.cmd`. There is nothing to install: it uses the C# compiler that is a part of Windows. `ToText.exe` appears next to the code and `ToText-Windows.zip` in the folder `dist`.
 
-Всё тяжёлое хранится не в папке программы, а в `%LOCALAPPDATA%\VTekst`:
+- Tests, with [uv](https://docs.astral.sh/uv/): `uv run pytest`
+- Every visible text is written in place as a pair, `T("русский", "English")`, see `vtekst/i18n.py` and `launcher/Loc.cs`.
+- The pictures are made by the program itself with made-up texts: `uv run run.pyw --shots <folder> --lang=en`, and `ToText.exe --shots <folder> --lang=en` for the window of the first start.
+- For tests, the environment variable `TOTEXT_DATA` sets another data folder.
 
-- `venv` — библиотеки;
-- `models` — модели;
-- `downloads` — звук, скачанный по ссылкам (удаляется сам через 3 дня);
-- `logs` — журналы на случай ошибок.
-
-## Удаление
-
-1. В программе нажми «⋯» и сними галочку «Пункт «Конвертировать в txt» в меню правой кнопки».
-2. Удали папку программы и папку `%LOCALAPPDATA%\VTekst`.
-
-## Для разработки
-
-```
-set UV_PROJECT_ENVIRONMENT=%LOCALAPPDATA%\VTekst\venv
-uv sync
-uv run pytest
-```
-
-`В текст.exe` собирается из `launcher\VTekst.cs` командой `uv run python launcher\build.py` (компилятор C# уже есть в Windows).
-
-Шрифты IBM Plex и значки Lucide распространяются по своим лицензиям, они лежат рядом с файлами в `vtekst\assets`.
+Fonts, icons, libraries and models have their own licenses, see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). ToText is not affiliated with NVIDIA, OpenAI, Meta or YouTube.
