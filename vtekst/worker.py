@@ -1,15 +1,15 @@
-"""Фоновый обработчик: получает от окна задания и возвращает готовый текст.
+"""The background worker: takes jobs from the window and returns the finished text.
 
-Работает отдельным процессом, чтобы окно не зависало, а отмена была простой и
-надёжной: окно просто завершает этот процесс.
+It is a separate process so that the window does not freeze and cancelling is simple and
+reliable: the window just ends this process.
 
-Задания лежат в файле очереди, который ведёт окно:
-    python -m vtekst.worker --queue очередь.json
+The jobs are in a queue file that the window keeps:
+    python -m vtekst.worker --queue queue.json
     {"jobs": [{"id": "...", "path": "...", "options": {...}}, ...]}
-После каждого файла очередь перечитывается, поэтому задания можно добавлять
-на ходу. События уходят строками JSON в стандартный вывод (см. emit ниже).
+The queue is read again after every file, so jobs can be added at any time. The events
+go to the standard output as lines of JSON (see emit below).
 
-Можно запустить и вручную: python -m vtekst.worker запись.mp3 --language uk
+It can be started by hand too: python -m vtekst.worker recording.mp3 --language uk
 """
 
 from __future__ import annotations
@@ -34,11 +34,11 @@ from .paths import PROJECT_DIR, downloads_dir, log_dir, tmp_dir
 from .procio import CREATE_NO_WINDOW, claim_stdout, die_with_us, make_emitter, python_executable
 from .runtime import prepare_libraries
 
-DECODE_SHARE = 0.03  # какую долю полосы прогресса занимает чтение звука
+DECODE_SHARE = 0.03  # the share of the progress bar that reading the sound takes
 
 
 class _Reporter:
-    """Шлёт окну этап и прогресс, не чаще десяти раз в секунду."""
+    """Sends the stage and the progress to the window, at most ten times a second."""
 
     def __init__(self, emit: Callable[..., None], job_id: str):
         self._emit, self._id = emit, job_id
@@ -52,14 +52,14 @@ class _Reporter:
             self._emit("progress", id=self._id, stage=stage, value=round(self._value, 4))
 
     def value(self, value: float) -> None:
-        value = max(self._value, min(1.0, value))  # полоса не идёт назад
+        value = max(self._value, min(1.0, value))  # the bar never goes back
         now = time.monotonic()
         if now - self._sent_at >= 0.1 or value >= 1.0:
             self._value, self._sent_at = value, now
             self._emit("progress", id=self._id, stage=self._stage, value=round(value, 4))
 
     def transfer(self, stage: str, done: int, total: int) -> None:
-        """Скачивание по ссылке: своя полоса, общий прогресс не трогаем."""
+        """Download from a link: a bar of its own, the overall progress is not touched."""
         now = time.monotonic()
         if now - self._sent_at >= 0.2 or (total and done >= total):
             self._sent_at = now
@@ -82,7 +82,7 @@ class _Reporter:
 
 
 class _Diarizer:
-    """Разделение по говорящим в соседнем процессе."""
+    """Telling the speakers apart in a separate process."""
 
     def __init__(self, pcm: Path, speakers: int | None):
         threads = max(2, (os.cpu_count() or 4) // 2 - 1)
@@ -136,8 +136,8 @@ class _Diarizer:
         self._log.close()
 
 
-CONTEXT_FOR_VOICES = 180.0  # столько записи вокруг отрезка берём, чтобы различить голоса
-PAUSE_REACH = 15.0  # насколько далеко можно отодвинуть край отрезка до паузы
+CONTEXT_FOR_VOICES = 180.0  # this much of the recording around the part helps to tell the voices apart
+PAUSE_REACH = 15.0  # how far the edge of the part may be moved to reach a pause
 
 
 def _no_speakers(reason: object) -> str:
@@ -148,7 +148,7 @@ def _no_speakers(reason: object) -> str:
 
 
 def _slow_note(gpu_error: str) -> str:
-    """Почему работал процессор, хотя видеокарта есть."""
+    """Why the processor did the work although there is a graphics card."""
     if gpu_error:
         return T(
             "Видеокарта не подошла, поэтому распознавание шло на процессоре — "
@@ -165,10 +165,11 @@ def _slow_note(gpu_error: str) -> str:
 
 
 def _snap_to_pauses(context, context_start: float, a: float, b: float) -> tuple[float, float]:
-    """Отодвигает края распознавания к ближайшим паузам.
+    """Moves the edges of the recognition to the nearest pauses.
 
-    Если резать посреди слова, распознавание сбивается и пишет весь отрезок
-    без точек и заглавных букв. Лишние слова за краями потом отбрасываются.
+    If the cut is in the middle of a word, the recognition goes astray and writes the whole
+    part without full stops and capital letters. Extra words beyond the edges are dropped
+    later.
     """
     from faster_whisper.vad import VadOptions, get_speech_timestamps
 
@@ -200,7 +201,8 @@ def _media(job: dict, emit: Callable[..., None], recognizer) -> dict[str, Any]:
     report.stage("decode")
     progress = lambda part: report.value(DECODE_SHARE * part)  # noqa: E731
 
-    # Отрезок записи. Время в тексте остаётся от начала файла, а не отрезка.
+    # Part of a recording. The times in the text count from the beginning of the file, not
+    # of the part.
     start, end = options.get("start"), options.get("end")
     ranged = start is not None or end is not None
     if ranged:
@@ -239,7 +241,7 @@ def _media(job: dict, emit: Callable[..., None], recognizer) -> dict[str, Any]:
                 if not models.diarization_ready():
                     models.ensure_diarization(report.download)
                 pcm = tmp_dir() / f"{job_id}.f32"
-                context.tofile(pcm)  # голоса различаем по записи вокруг отрезка
+                context.tofile(pcm)  # the voices are told apart by the recording around the part
                 diarizer = _Diarizer(pcm, speakers if isinstance(speakers, int) else None)
             except (models.DownloadError, OSError) as exc:
                 notes.append(_no_speakers(exc))
@@ -247,7 +249,7 @@ def _media(job: dict, emit: Callable[..., None], recognizer) -> dict[str, Any]:
         if not models.whisper_ready(quality):
             models.ensure_whisper(quality, report.download)
         report.stage("load")
-        _release_translator()  # видеопамять — под распознавание
+        _release_translator()  # video memory for the recognition
         device = recognizer.load(quality)
         if device == "cpu" and recognizer.gpu_present:
             notes.append(_slow_note(recognizer.gpu_error))
@@ -283,7 +285,7 @@ def _media(job: dict, emit: Callable[..., None], recognizer) -> dict[str, Any]:
         words = [
             Word(w.start + asr_start, w.end + asr_start, w.text)
             for w in words
-            if a <= asr_start + (w.start + w.end) / 2 <= b  # только слова из отрезка
+            if a <= asr_start + (w.start + w.end) / 2 <= b  # only the words from the part
         ]
         turns = [Turn(t.start + context_start, t.end + context_start, t.speaker) for t in turns]
     transcript = combine(words, turns)
@@ -314,7 +316,7 @@ def _document(job: dict, emit: Callable[..., None]) -> dict[str, Any]:
 
 
 def _explain(exc: BaseException) -> str:
-    """Понятное пользователю объяснение ошибки."""
+    """An explanation of an error that the user can understand."""
     from .audio import NoAudioError
 
     text = str(exc) or exc.__class__.__name__
@@ -342,8 +344,8 @@ def _explain(exc: BaseException) -> str:
     return T(f"Не получилось обработать файл: {text}", f"The file could not be converted: {text}")
 
 
-# Модель перевода держим загруженной между заданиями, пока не понадобится
-# видеопамять для распознавания.
+# The translation model stays loaded between jobs until the recognition needs
+# the video memory.
 _translator: tuple[str, Any] | None = None
 _TRANSLATOR_VRAM = {"accurate": 4700, "fast": 2500}
 
@@ -362,7 +364,7 @@ def _get_translator(quality: str, report: "_Reporter", recognizer):
     if _translator is not None and _translator[0] == quality:
         return _translator[1]
     _release_translator()
-    recognizer.unload()  # видеопамять — под перевод
+    recognizer.unload()  # video memory for the translation
     if not models.translator_ready(quality):
         models.ensure_translator(quality, report.download)
     report.stage("load")
@@ -382,7 +384,7 @@ def _get_translator(quality: str, report: "_Reporter", recognizer):
                 models.translator_dir(quality), device, compute_type,
                 threads=max(2, (os.cpu_count() or 4) // 2),
             )
-        except Exception as exc:  # нет библиотек CUDA, не хватило памяти
+        except Exception as exc:  # no CUDA libraries, not enough memory
             last_error = exc
             continue
         translator.gpu_present = gpu
@@ -413,7 +415,7 @@ def _translate(job: dict, emit: Callable[..., None], recognizer) -> dict[str, An
 
 
 def _fetch(job: dict, emit: Callable[..., None]) -> dict:
-    """Скачивает звук по ссылке и возвращает задание уже с путём к файлу."""
+    """Downloads the sound from a link and returns the job with the path to the file in it."""
     from .fetch import cached, download, remember
 
     job_id = job["id"]
@@ -441,7 +443,7 @@ def run_job(job: dict, emit: Callable[..., None], recognizer) -> None:
         path = Path(job["path"])
         if not path.is_file():
             raise FileNotFoundError(str(path))
-        # Скачанное по ссылке — всегда звук, какое бы расширение ни дал сайт.
+        # A download from a link is always sound, whatever extension the site gave it.
         kind = "audio" if job.get("url") else kind_of(path)
         if kind is None:
             raise DocumentError(why_unsupported(path))
@@ -455,7 +457,7 @@ def run_job(job: dict, emit: Callable[..., None], recognizer) -> None:
 
 
 def _read_queue(queue_file: str) -> list[dict]:
-    """Окно может переписывать файл в этот самый момент — пробуем несколько раз."""
+    """The window may be rewriting the file at this very moment, so try several times."""
     for _ in range(10):
         try:
             return json.loads(Path(queue_file).read_text(encoding="utf-8")).get("jobs", [])
@@ -465,14 +467,14 @@ def _read_queue(queue_file: str) -> list[dict]:
 
 
 def _prepare() -> None:
-    """До первой загрузки больших библиотек: они читают это при импорте."""
+    """Before the big libraries are loaded for the first time: they read this when imported."""
     load_language()
     prepare_libraries()
     models.prepare_downloads()
 
 
 def serve(queue_file: str) -> int:
-    """Режим для окна: задания из файла очереди, события в стандартный вывод."""
+    """The mode for the window: jobs from the queue file, events to the standard output."""
     emit = make_emitter(claim_stdout())
     _prepare()
 
@@ -492,7 +494,7 @@ def serve(queue_file: str) -> int:
 
 
 def cli(argv: list[str]) -> int:
-    """Ручной запуск из консоли: печатает ход работы и итоговый текст."""
+    """A manual start from a console: prints the progress and the final text."""
     from .formats import render_srt, render_text
     from .merge import Cue, Utterance
 

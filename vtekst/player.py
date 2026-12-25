@@ -1,4 +1,4 @@
-"""Проигрыватель под текстом: кнопка, полоса перемотки, время и скорость."""
+"""The player under the text: button, seek bar, time and speed."""
 
 from __future__ import annotations
 
@@ -23,9 +23,9 @@ def rate_label(rate: float) -> str:
 
 
 class _SeekSlider(QSlider):
-    """Полоса перемотки: щелчок переносит сразу в это место, а не «на шаг»."""
+    """A seek bar: a click jumps right to that place and not "one step" towards it."""
 
-    def mousePressEvent(self, event) -> None:  # noqa: N802 - имя задаёт Qt
+    def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt gives the name
         if event.button() == Qt.MouseButton.LeftButton and self.maximum() > 0:
             value = QStyle.sliderValueFromPosition(
                 self.minimum(), self.maximum(), int(event.position().x()), self.width()
@@ -36,8 +36,8 @@ class _SeekSlider(QSlider):
 
 
 class PlayerBar(QWidget):
-    position_changed = Signal(float)  # секунды
-    started = Signal()  # пользователь включил запись
+    position_changed = Signal(float)  # seconds
+    started = Signal()  # the user turned the recording on
     rate_changed = Signal(float)
 
     def __init__(self, parent: QWidget | None = None):
@@ -46,7 +46,7 @@ class PlayerBar(QWidget):
         self._audio = QAudioOutput(self)
         self._player.setAudioOutput(self._audio)
         if hasattr(self._player, "setPitchCompensation"):
-            self._player.setPitchCompensation(True)  # на ускорении голос не «пищит»
+            self._player.setPitchCompensation(True)  # so that the voice does not squeak when sped up
         self._source: Path | None = None
         self._duration = 0
         self._pending: int | None = None
@@ -148,7 +148,7 @@ class PlayerBar(QWidget):
             QMediaPlayer.MediaStatus.NoMedia,
             QMediaPlayer.MediaStatus.LoadingMedia,
         ):
-            self._pending = ms  # файл ещё открывается — перемотаем, когда откроется
+            self._pending = ms  # the file is still opening: seek once it is open
         self._player.setPosition(ms)
         self._player.play()
         self.started.emit()
@@ -160,7 +160,7 @@ class PlayerBar(QWidget):
             self._player.pause()
             return
         if self._duration and self._player.position() >= self._duration - 200:
-            self._player.setPosition(0)  # дослушали до конца — начинаем сначала
+            self._player.setPosition(0)  # played to the end: start again
         self._player.play()
         self.started.emit()
 

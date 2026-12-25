@@ -38,7 +38,7 @@ def test_finds_the_number_of_speakers():
         items, owner = fragments_for([voice(i) for i in range(count)])
         mapping = group_fragments(items)
         assert len(set(mapping.values())) == count
-        # каждый настоящий человек попал ровно в одну группу
+        # every real person ended up in exactly one group
         assert all(len(s) == 1 for s in speakers_per_owner(mapping, owner).values())
 
 
@@ -70,7 +70,7 @@ def test_distinct_short_phrase_stays_a_separate_speaker():
 
 
 def test_scraps_in_a_long_recording_are_absorbed():
-    # 3% от всей речи: в длинной записи десятисекундные обрывки — это шум.
+    # 3% of all speech: in a long recording, scraps of ten seconds are noise.
     items, _ = fragments_for([voice(1), voice(2)], per_voice=60, duration=10.0)
     rng = np.random.default_rng(3)
     odd = [Fragment(len(items) + k, 10.0, sample(voice(1 + k % 2), 1.6, rng)) for k in range(4)]

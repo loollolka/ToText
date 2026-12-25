@@ -1,4 +1,4 @@
-"""Небольшие детали окна: строка файла, имена говорящих, списки выбора."""
+"""Small parts of the window: the row of a file, the names of the speakers, drop-down lists."""
 
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ KIND_ICONS = {"audio": "audio-lines", "video": "film", "document": "file-text", 
 
 
 def repolish(widget: QWidget) -> None:
-    """Применяет стили заново после смены свойства виджета."""
+    """Applies the styles again after a property of the widget has changed."""
     widget.style().unpolish(widget)
     widget.style().polish(widget)
     widget.update()
@@ -44,7 +44,7 @@ def label(text: str = "", role: str | None = None) -> QLabel:
     return widget
 
 
-ICON_GAP = "  "  # у кнопок Qt нет настройки отступа между значком и подписью
+ICON_GAP = "  "  # Qt buttons have no setting for the gap between the icon and the caption
 
 
 def button(text: str = "", variant: str | None = None, with_icon: bool = False) -> QPushButton:
@@ -56,7 +56,7 @@ def button(text: str = "", variant: str | None = None, with_icon: bool = False) 
 
 
 class ElidedLabel(QLabel):
-    """Подпись, которая при нехватке места сокращается многоточием."""
+    """A caption that is shortened with an ellipsis when there is not enough room."""
 
     def __init__(self, text: str = "", mode: Qt.TextElideMode = Qt.TextElideMode.ElideMiddle):
         super().__init__()
@@ -72,7 +72,7 @@ class ElidedLabel(QLabel):
     def full_text(self) -> str:
         return self._full
 
-    def resizeEvent(self, event) -> None:  # noqa: N802 - имя задаёт Qt
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt gives the name
         super().resizeEvent(event)
         self._refresh()
 
@@ -89,7 +89,7 @@ class ElidedLabel(QLabel):
 
 
 class Combo(QComboBox):
-    """Список выбора со значениями (а не только подписями)."""
+    """A drop-down list with values (and not only captions)."""
 
     def __init__(self, options: Sequence[tuple[Any, str]]):
         super().__init__()
@@ -101,8 +101,8 @@ class Combo(QComboBox):
         self.setMaxVisibleItems(12)
         for value, text in options:
             self.addItem(text, value)
-        # Всплывающий список — отдельное окно; без этого у него были бы
-        # квадратные углы с чужим фоном вокруг скруглённой рамки.
+        # The pop-up list is a separate window; without this it would have square corners
+        # with a foreign background around the rounded frame.
         popup = self.view().window()
         popup.setWindowFlags(
             Qt.WindowType.Popup
@@ -120,11 +120,11 @@ class Combo(QComboBox):
             self.setCurrentIndex(index)
 
     def wheelEvent(self, event) -> None:  # noqa: N802
-        event.ignore()  # колесо не должно случайно менять настройку
+        event.ignore()  # the wheel must not change a setting by accident
 
 
 class FileRow(QFrame):
-    """Строка файла в очереди: значок, имя, состояние и полоска прогресса."""
+    """The row of a file in the queue: icon, name, state and a progress bar."""
 
     clicked = Signal(str)
     remove_requested = Signal(str)
@@ -140,7 +140,7 @@ class FileRow(QFrame):
         self.setProperty("selected", False)
 
         self.icon = QLabel()
-        self.icon.setFixedSize(16, 20)  # высота первой строки — значок встаёт по её центру
+        self.icon.setFixedSize(16, 20)  # the height of the first line, so that the icon is at its middle
         self.icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.name = ElidedLabel(name)
         self.name.setProperty("role", "name")
@@ -219,7 +219,7 @@ class FileRow(QFrame):
 
 
 class _NameEdit(QLineEdit):
-    """Поле имени: при входе выделяет всё, чтобы имя можно было сразу заменить."""
+    """A name field: selects everything when entered, so that the name can be replaced at once."""
 
     def focusInEvent(self, event) -> None:  # noqa: N802
         super().focusInEvent(event)
@@ -227,7 +227,7 @@ class _NameEdit(QLineEdit):
 
 
 class SpeakerNames(QWidget):
-    """Имена говорящих над листом: метка цвета и редактируемое имя."""
+    """The names of the speakers above the sheet: a color mark and an editable name."""
 
     renamed = Signal(int, str)
 
@@ -279,7 +279,7 @@ class SpeakerNames(QWidget):
 
 
 class SearchField(QLineEdit):
-    """Поле поиска: Enter — следующее совпадение, Shift+Enter — предыдущее, Esc — закрыть."""
+    """The search field: Enter is the next match, Shift+Enter the previous one, Esc closes it."""
 
     next_requested = Signal()
     previous_requested = Signal()
@@ -310,7 +310,7 @@ class SearchField(QLineEdit):
 
 
 def menu(parent: QWidget) -> QMenu:
-    """Меню со скруглёнными углами: без этого вокруг рамки виден квадратный фон."""
+    """A menu with rounded corners: without this a square background shows around the frame."""
     widget = QMenu(parent)
     widget.setWindowFlags(
         widget.windowFlags()
@@ -329,7 +329,7 @@ def divider() -> QFrame:
 
 
 class TimeField(QLineEdit):
-    """Поле для времени вида 5:30 или 1:02:03."""
+    """A field for a time like 5:30 or 1:02:03."""
 
     def __init__(self, placeholder: str):
         super().__init__()

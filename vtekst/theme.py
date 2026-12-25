@@ -1,10 +1,10 @@
-"""Внешний вид: цвета, шрифты, иконки и таблица стилей окна.
+"""The look: colors, fonts, icons and the style sheet of the window.
 
-Направление: тихий, точный, «канцелярский» интерфейс. Все поверхности —
-нейтральный графит, единственный акцент — жёлтый маркер на главном действии.
-Цвет живёт в самой расшифровке: у каждого говорящего своя метка на поле листа.
+The direction: a quiet, precise interface, like office stationery. All surfaces are
+neutral graphite, the only accent is a yellow marker on the main action. The color lives
+in the transcript itself: every speaker has a mark of their own in the margin.
 
-Все отступы и размеры кратны 4 пикселям.
+All gaps and sizes are multiples of 4 pixels.
 """
 
 from __future__ import annotations
@@ -29,22 +29,22 @@ MONO_FALLBACK = "Consolas"
 @dataclass(frozen=True)
 class Palette:
     dark: bool
-    page: str  # фон области с текстом
-    sidebar: str  # боковая панель
-    card: str  # лист с расшифровкой, всплывающие меню
-    control: str  # поля и списки выбора
-    raised: str  # выбранная строка, наведение
+    page: str  # the background of the area with the text
+    sidebar: str  # the side panel
+    card: str  # the sheet with the transcript, pop-up menus
+    control: str  # fields and drop-down lists
+    raised: str  # the chosen row, hover
     raised_hover: str
     text: str
     secondary: str
     muted: str
     hairline: str
     hairline_strong: str
-    accent: str  # заливка главной кнопки
+    accent: str  # the fill of the main button
     accent_hover: str
     accent_pressed: str
     on_accent: str
-    accent_ink: str  # акцент как линия или рамка — с контрастом к фону
+    accent_ink: str  # the accent as a line or a frame, with contrast to the background
     negative: str
     selection: str
     speakers: tuple[str, ...]
@@ -129,7 +129,7 @@ def mono_font(size: int = 12, weight: int = 400) -> QFont:
 
 
 # --------------------------------------------------------------------------- #
-# Иконки: один набор (Lucide), один размер, одна толщина линии
+# Icons: one set (Lucide), one size, one line width
 # --------------------------------------------------------------------------- #
 
 
@@ -162,7 +162,7 @@ def icon(name: str, color: str, size: int = 16, disabled: str | None = None) -> 
 
 
 def _themed_file(name: str, color: str, tag: str, stroke: float = 1.5) -> str:
-    """Иконка для таблицы стилей: файл нужного цвета, путь с прямыми слэшами."""
+    """An icon for the style sheet: a file in the right color, a path with forward slashes."""
     folder = tmp_dir() / "theme"
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / f"{name}-{tag}.svg"
@@ -182,7 +182,7 @@ _MARK = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
 
 
 def mark_pixmap(size: int, ratio: float = 2.0) -> QPixmap:
-    """Знак программы: поле с меткой говорящего и строки текста."""
+    """The logo of the program: a margin with the mark of a speaker and lines of text."""
     svg = _MARK.format(bg="#19191b", tick="#f2c94c", line="#ededed")
     renderer = QSvgRenderer(QByteArray(svg.encode("utf-8")))
     image = QImage(int(size * ratio), int(size * ratio), QImage.Format.Format_ARGB32_Premultiplied)
@@ -203,12 +203,12 @@ def app_icon() -> QIcon:
 
 
 def write_ico(path: Path) -> bool:
-    """Сохраняет знак как .ico — для пункта в меню правой кнопки."""
+    """Saves the logo as .ico, for the item in the right-click menu."""
     return mark_pixmap(256, 1.0).toImage().save(str(path), "ICO")
 
 
 # --------------------------------------------------------------------------- #
-# Таблица стилей
+# The style sheet
 # --------------------------------------------------------------------------- #
 
 
@@ -507,7 +507,7 @@ ICON_SIZE = QSize(16, 16)
 
 
 def qcolor(value: str) -> QColor:
-    """Цвет из токена: «#rrggbb» или «rgba(r, g, b, a)»."""
+    """A color from a token: "#rrggbb" or "rgba(r, g, b, a)"."""
     if value.startswith("rgba"):
         r, g, b, a = (part.strip() for part in value[5:-1].split(","))
         return QColor(int(r), int(g), int(b), int(float(a) * 255))

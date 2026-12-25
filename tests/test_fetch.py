@@ -5,8 +5,8 @@ def test_links_are_recognised():
     assert is_link("https://www.youtube.com/watch?v=jNQXAC9IVRw")
     assert is_link("  https://youtu.be/jNQXAC9IVRw?si=abc  ")
     assert is_link("http://example.com/podcast.mp3")
-    assert not is_link("youtube.com/watch?v=1")  # без https:// не берём — может быть просто текст
-    assert not is_link("https://localhost")  # не сайт
+    assert not is_link("youtube.com/watch?v=1")  # not taken without https://, it may be just text
+    assert not is_link("https://localhost")  # not a website
     assert not is_link("Привет, вот видео")
     assert not is_link("file:///C:/video.mp4")
 
@@ -57,4 +57,4 @@ def test_downloaded_link_is_reused(tmp_path):
     prune(tmp_path)
     assert audio.exists() and not (tmp_path / "half.webm.part").exists()
     audio.unlink()
-    assert cached("https://youtu.be/x", tmp_path) is None  # файла нет — качаем заново
+    assert cached("https://youtu.be/x", tmp_path) is None  # the file is gone: download it again

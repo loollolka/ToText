@@ -1,12 +1,12 @@
-"""Лист с расшифровкой — главное место окна.
+"""The sheet with the transcript, the main place of the window.
 
-Каждый абзац — отдельный блок текста с отступом слева. В отступе («поле»)
-рисуются цветная метка говорящего, его имя и время, как в стенограмме. Это
-единственное место интерфейса, где есть цвет.
+Every paragraph is a separate block of text with a margin on the left. The margin holds
+the color mark of the speaker, their name and the time, as in the minutes of a meeting.
+It is the only place in the interface with color.
 
-Лист умеет подсвечивать абзац, который сейчас звучит, искать по тексту,
-сообщать о щелчке по абзацу (чтобы включить запись с этого места) и править
-абзац прямо на месте по двойному щелчку.
+The sheet can highlight the paragraph that is playing, search the text, report a click
+on a paragraph (to play the recording from there) and edit a paragraph right in place
+after a double click.
 """
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ GUTTER_GAP = 16
 TEXT_SIZE = 15
 LINE_HEIGHT = 24
 ROW_GAP = 16
-CLICK_DELAY_MS = 250  # чтобы двойной щелчок (правка) не успел включить запись
+CLICK_DELAY_MS = 250  # so that a double click (editing) does not start the recording
 
 
 def _block_format(left: int = 0, bottom: int = 0) -> QTextBlockFormat:
@@ -60,12 +60,12 @@ def _char_format(color: str) -> QTextCharFormat:
 @dataclass
 class _Row:
     speaker: int | None
-    name: str  # пусто — говорит тот же человек, что в прошлом абзаце
-    time: str  # пусто — время не показываем
+    name: str  # empty: the same person as in the previous paragraph
+    time: str  # empty: the time is not shown
 
 
 class _InlineEditor(QTextEdit):
-    """Поле правки абзаца поверх листа. Enter — сохранить, Esc — отменить."""
+    """The field for editing a paragraph, on top of the sheet. Enter saves, Esc cancels."""
 
     committed = Signal()
     cancelled = Signal()
@@ -93,11 +93,11 @@ class _InlineEditor(QTextEdit):
     def content_height(self) -> int:
         return int(self.document().size().height())
 
-    def keyPressEvent(self, event) -> None:  # noqa: N802 - имя задаёт Qt
+    def keyPressEvent(self, event) -> None:  # noqa: N802 - Qt gives the name
         key = event.key()
         if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             if event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
-                self.insertPlainText(" ")  # в абзаце нет переносов строк
+                self.insertPlainText(" ")  # a paragraph has no line breaks
             else:
                 self.committed.emit()
             return
@@ -108,7 +108,7 @@ class _InlineEditor(QTextEdit):
 
     def focusOutEvent(self, event) -> None:  # noqa: N802
         super().focusOutEvent(event)
-        # Переключились в другое окно или открыли меню — правка продолжается.
+        # Switching to another window or opening a menu does not end the editing.
         if event.reason() not in (
             Qt.FocusReason.PopupFocusReason,
             Qt.FocusReason.ActiveWindowFocusReason,
@@ -117,10 +117,10 @@ class _InlineEditor(QTextEdit):
 
 
 class TranscriptView(QTextEdit):
-    clicked = Signal(int)  # номер абзаца, по которому щёлкнули
-    menu_requested = Signal(int, QPoint)  # абзац (или -1) и место для меню
+    clicked = Signal(int)  # the number of the paragraph that was clicked
+    menu_requested = Signal(int, QPoint)  # the paragraph (or -1) and the place for the menu
     edit_started = Signal(int)
-    edited = Signal(int, str)  # абзац и его новый текст (пустой — удалить)
+    edited = Signal(int, str)  # the paragraph and its new text (empty: delete it)
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
@@ -152,7 +152,7 @@ class TranscriptView(QTextEdit):
         self.verticalScrollBar().valueChanged.connect(self._place_editor)
 
     # ------------------------------------------------------------------ #
-    # Содержимое
+    # Contents
     # ------------------------------------------------------------------ #
 
     @property
@@ -171,7 +171,7 @@ class TranscriptView(QTextEdit):
         timestamps: bool,
         duration: float,
     ) -> None:
-        """Абзацы расшифровки. Прокрутка и подсветка сохраняются."""
+        """The paragraphs of the transcript. The scroll position and the highlight are kept."""
         self._palette = palette
         bar = self.verticalScrollBar()
         position = bar.value()
@@ -216,7 +216,7 @@ class TranscriptView(QTextEdit):
         self.viewport().update()
 
     def show_plain(self, palette: theme.Palette, text: str, quiet: bool = False) -> None:
-        """Обычный текст: документ или то, что распознано к этой минуте."""
+        """Plain text: a document or what has been recognized so far."""
         self._palette = palette
         document = self._reset()
         self._gutter, self._current = 0, -1
@@ -232,7 +232,7 @@ class TranscriptView(QTextEdit):
         self._refresh_search(reveal=False)
 
     def append_live(self, palette: theme.Palette, text: str) -> None:
-        """Дописывает только что распознанную фразу и прокручивает к ней."""
+        """Adds the phrase that was just recognized and scrolls to it."""
         bar = self.verticalScrollBar()
         at_bottom = bar.value() >= bar.maximum() - 8
         cursor = QTextCursor(self.document())
@@ -257,15 +257,15 @@ class TranscriptView(QTextEdit):
         return document
 
     # ------------------------------------------------------------------ #
-    # Геометрия
+    # Geometry
     # ------------------------------------------------------------------ #
 
     def _block(self, index: int) -> QTextBlock:
         return self.document().findBlockByNumber(index)
 
     def _extent(self, block: QTextBlock) -> tuple[float, float, float] | None:
-        """Верх первой строки, низ последней и линия шрифта первой строки
-        абзаца — в координатах видимой части листа."""
+        """The top of the first line, the bottom of the last one and the baseline of the first
+        line of a paragraph, in the coordinates of the visible part of the sheet."""
         layout = block.layout() if block.isValid() else None
         if layout is None or layout.lineCount() == 0:
             return None
@@ -281,7 +281,7 @@ class TranscriptView(QTextEdit):
         return MARGIN - self.horizontalScrollBar().value()
 
     def paragraph_at(self, pos: QPointF) -> int:
-        """Абзац под точкой окна листа или -1."""
+        """The paragraph under a point of the sheet's window, or -1."""
         if not self._rows:
             return -1
         block = self.cursorForPosition(QPoint(int(pos.x()), int(pos.y()))).block()
@@ -297,7 +297,7 @@ class TranscriptView(QTextEdit):
         return index
 
     def paragraph_point(self, index: int) -> QPoint | None:
-        """Точка внутри текста абзаца — для проверок и подсказок."""
+        """A point inside the text of a paragraph, for checks and hints."""
         extent = self._extent(self._block(index))
         if extent is None:
             return None
@@ -305,11 +305,11 @@ class TranscriptView(QTextEdit):
         return QPoint(int(self._left() + self._gutter + 8), int(top + LINE_HEIGHT / 2))
 
     # ------------------------------------------------------------------ #
-    # Рисование: подсветка звучащего абзаца и поле с именами
+    # Drawing: the highlight of the playing paragraph and the margin with the names
     # ------------------------------------------------------------------ #
 
     def set_current(self, index: int, follow: bool) -> None:
-        """Подсвечивает абзац, который сейчас звучит; при follow — прокручивает к нему."""
+        """Highlights the paragraph that is playing; with follow, scrolls to it."""
         if index == self._current:
             return
         self._current = index
@@ -385,7 +385,7 @@ class TranscriptView(QTextEdit):
                 painter.drawText(QPointF(x0 + self._time_x, baseline), row.time)
 
     # ------------------------------------------------------------------ #
-    # Мышь
+    # Mouse
     # ------------------------------------------------------------------ #
 
     def mousePressEvent(self, event) -> None:  # noqa: N802
@@ -429,7 +429,7 @@ class TranscriptView(QTextEdit):
             self.clicked.emit(self._clicked_index)
 
     # ------------------------------------------------------------------ #
-    # Правка абзаца на месте
+    # Editing a paragraph in place
     # ------------------------------------------------------------------ #
 
     def start_edit(self, index: int, at: QPointF | None = None) -> None:
@@ -485,7 +485,7 @@ class TranscriptView(QTextEdit):
         top, bottom, _ = extent
         left = self._left() + self._gutter - 8
         width = max(160.0, self.viewport().width() - left - (MARGIN - 8))
-        # Не меньше самого абзаца, чтобы старый текст не выглядывал из-под правки.
+        # Not smaller than the paragraph itself, or the old text would show from under it.
         height = max(LINE_HEIGHT + 12, editor.content_height() + 12, bottom - top + 12)
         editor.setGeometry(int(left), int(top - 6), int(width), int(height))
 
@@ -494,11 +494,11 @@ class TranscriptView(QTextEdit):
         self._place_editor()
 
     # ------------------------------------------------------------------ #
-    # Поиск
+    # Search
     # ------------------------------------------------------------------ #
 
     def set_search(self, query: str) -> int:
-        """Подсвечивает все совпадения (без учёта регистра); возвращает их число."""
+        """Highlights all matches (case does not matter); returns their number."""
         self._query = query
         self._match = 0
         self._refresh_search(reveal=True)
@@ -512,7 +512,7 @@ class TranscriptView(QTextEdit):
         self._reveal(self._matches[self._match])
 
     def search_position(self) -> tuple[int, int]:
-        """(номер текущего совпадения, всего совпадений)."""
+        """Returns (number of the current match, number of all matches)."""
         return (self._match + 1 if self._matches else 0, len(self._matches))
 
     def _refresh_search(self, reveal: bool) -> None:

@@ -1,4 +1,4 @@
-"""Достаёт звук из аудио- и видеофайлов."""
+"""Gets the sound out of audio and video files."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ SAMPLE_RATE = 16000
 
 
 class NoAudioError(RuntimeError):
-    """В файле нет звуковой дорожки или её не удалось прочитать."""
+    """The file has no sound track, or it could not be read."""
 
 
 def decode_audio(
@@ -22,10 +22,10 @@ def decode_audio(
     start: float | None = None,
     end: float | None = None,
 ) -> np.ndarray:
-    """Возвращает звук файла: моно, 16 кГц, float32 в диапазоне [-1, 1].
+    """Returns the sound of a file: mono, 16 kHz, float32 in the range [-1, 1].
 
-    start и end (секунды от начала файла) — только этот отрезок. Файл при этом
-    не читается целиком: чтение начинается с ближайшего к start места.
+    start and end (seconds from the beginning of the file) limit it to that part. The file
+    is not read as a whole then: reading begins at the place closest to start.
     """
     import av
 
@@ -40,14 +40,14 @@ def decode_audio(
     begin = max(0.0, float(start or 0.0))
     finish = float(end) if end is not None and end > begin else None
     chunks: list[np.ndarray] = []
-    origin: float | None = None  # где (от начала файла) оказался первый прочитанный кадр
+    origin: float | None = None  # where the first frame that was read is, from the beginning of the file
     with container:
         stream = next((s for s in container.streams if s.type == "audio"), None)
         if stream is None:
             raise NoAudioError(T("В файле нет звуковой дорожки", "The file has no sound"))
 
         duration = float(container.duration) / 1_000_000 if container.duration else 0.0
-        # У некоторых файлов время кадров отсчитывается не от нуля.
+        # In some files the time of the frames does not start at zero.
         base = float(container.start_time) / 1_000_000 if container.start_time else 0.0
         if begin > 0:
             try:
@@ -63,19 +63,19 @@ def decode_audio(
             try:
                 frames = packet.decode()
             except av.error.InvalidDataError:
-                continue  # битый кусок пропускаем, остальное читаем дальше
+                continue  # skip the broken piece, go on with the rest
             for frame in frames:
                 if origin is None:
                     origin = (float(frame.time) - base) if frame.time is not None else 0.0
                     if begin == 0:
-                        origin = 0.0  # с начала файла — отсчёт строго от первого кадра
+                        origin = 0.0  # from the beginning of the file: count strictly from the first frame
                 for out in resampler.resample(frame):
                     block = out.to_ndarray().reshape(-1)
                     chunks.append(block.copy())
                     samples += block.shape[0]
             reached = (origin or 0.0) + samples / SAMPLE_RATE
             if finish is not None and reached >= finish + 0.5:
-                break  # нужный отрезок прочитан
+                break  # the part we need has been read
             if on_progress is not None and want > 0:
                 fraction = min(1.0, max(0.0, reached - begin) / want)
                 if fraction - last_reported >= 0.01:
@@ -104,7 +104,7 @@ def decode_audio(
 
 
 def media_duration(path: str | Path) -> float:
-    """Длительность записи в секундах; 0 — если файл её не сообщает."""
+    """Length of the recording in seconds; 0 if the file does not tell it."""
     import av
 
     try:
@@ -115,7 +115,7 @@ def media_duration(path: str | Path) -> float:
 
 
 def parse_clock(text: str) -> float | None:
-    """«5:30», «1:02:03», «90» или «1:05,5» → секунды. Пусто или ерунда → None."""
+    """Turns "5:30", "1:02:03", "90" or "1:05,5" into seconds. Empty or nonsense → None."""
     text = text.strip().replace(",", ".")
     if not text:
         return None

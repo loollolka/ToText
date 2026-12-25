@@ -1,4 +1,4 @@
-"""Превращает реплики в готовый текст (.txt) и субтитры (.srt)."""
+"""Turns the utterances into the finished text (.txt) and subtitles (.srt)."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ def speaker_name(speaker: int, names: Mapping[int, str] | None) -> str:
 
 
 def clock(seconds: float, with_hours: bool) -> str:
-    """12:05 или 1:12:05 — один формат на весь текст."""
+    """12:05 or 1:12:05: one format for the whole text."""
     total = int(max(seconds, 0))
     hours, rest = divmod(total, 3600)
     minutes, secs = divmod(rest, 60)
@@ -58,7 +58,7 @@ def _srt_time(seconds: float) -> str:
 
 
 def render_srt(cues: Sequence[Cue], names: Mapping[int, str] | None = None) -> str:
-    """Имя говорящего ставится в первом субтитре каждой его реплики."""
+    """The name of the speaker stands in the first subtitle of every turn."""
     blocks = []
     previous: int | None = None
     for number, cue in enumerate(cues, start=1):
@@ -71,7 +71,7 @@ def render_srt(cues: Sequence[Cue], names: Mapping[int, str] | None = None) -> s
 
 
 def range_label(start: float | None, end: float | None) -> str:
-    """«05:00–12:30» или «05:00–конец»."""
+    """Like "05:00–12:30" or "05:00–end"."""
     hours = max(start or 0.0, end or 0.0) >= 3600
     first = clock(start or 0.0, hours)
     last = clock(end, hours) if end is not None else T("конец", "end")

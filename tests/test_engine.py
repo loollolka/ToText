@@ -8,7 +8,7 @@ def test_plenty_of_video_memory_uses_full_format_first():
 
 
 def test_tight_video_memory_uses_compact_format():
-    # другие программы заняли половину 8-гигабайтной карты
+    # other programs have taken half of an 8 GB card
     assert plan_attempts("accurate", True, 4100) == [("cuda", "int8_float16"), ("cpu", "int8")]
     assert plan_attempts("fast", True, 2000) == [("cuda", "int8_float16"), ("cpu", "int8")]
 
@@ -30,7 +30,7 @@ def test_batch_size_follows_free_video_memory():
 
     assert batch_size_for("accurate", "cuda", 6000) == 8
     assert batch_size_for("accurate", "cuda", 2000) == 3
-    assert batch_size_for("accurate", "cuda", 900) == 1  # тесно, но по одному куску
+    assert batch_size_for("accurate", "cuda", 900) == 1  # tight, but one chunk at a time
     assert batch_size_for("fast", "cuda", 2000) == 8
     assert batch_size_for("accurate", "cuda", None) == 2
     assert batch_size_for("accurate", "cpu", None) == 4

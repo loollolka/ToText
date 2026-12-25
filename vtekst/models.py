@@ -1,4 +1,4 @@
-"""Модели: где лежат и как скачиваются при первом использовании."""
+"""The models: where they are kept and how they are downloaded at the first use."""
 
 from __future__ import annotations
 
@@ -15,20 +15,20 @@ from typing import Callable
 from .i18n import T, gigabytes
 from .paths import models_dir, tmp_dir
 
-# done, total — в байтах; total == 0 значит «размер пока неизвестен».
+# done and total are in bytes; total == 0 means "the size is not known yet".
 Progress = Callable[[int, int], None]
 
 
 def _present(path: Path, tries: int = 6) -> bool:
-    """Есть ли файл. Проверка иногда на долю секунды ошибается (файл занят
-    антивирусом или диском), а лишнее скачивание — это гигабайты, поэтому
-    перед «нет» проверяем ещё несколько раз."""
+    """Is the file there? The check is sometimes wrong for a split second (an antivirus or the
+    disk keeps the file busy), and a needless download means gigabytes, so before saying
+    "no" it is repeated a few times."""
     import time
 
     for attempt in range(tries):
         if path.is_file():
             return True
-        try:  # второй способ: список файлов папки, а не сведения о самом файле
+        try:  # a second way: the list of files in the folder instead of the data of the file itself
             if path.name in os.listdir(path.parent):
                 return True
         except OSError:
@@ -39,25 +39,25 @@ def _present(path: Path, tries: int = 6) -> bool:
 
 
 class DownloadError(RuntimeError):
-    """Модель не удалось скачать (обычно нет интернета)."""
+    """The model could not be downloaded (usually there is no internet)."""
 
 
 def prepare_downloads() -> None:
-    """Настройки huggingface_hub. Он читает их при импорте, поэтому вызывать надо
-    в самом начале процесса, до faster_whisper."""
+    """Settings for huggingface_hub. It reads them when it is imported, so this has to be
+    called at the very start of the process, before faster_whisper."""
     for name, value in {
-        "HF_HOME": str(tmp_dir() / "huggingface"),  # всё своё — в папке данных программы
+        "HF_HOME": str(tmp_dir() / "huggingface"),  # everything of ours stays in the data folder of the program
         "HF_HUB_DISABLE_SYMLINKS_WARNING": "1",
         "HF_HUB_DISABLE_TELEMETRY": "1",
-        "HF_HUB_DISABLE_IMPLICIT_TOKEN": "1",  # модели открытые, ключ аккаунта им не нужен
-        "HF_HUB_DISABLE_XET": "1",  # обычная загрузка: ускоритель xet иногда зависает
+        "HF_HUB_DISABLE_IMPLICIT_TOKEN": "1",  # the models are open, they do not need an account key
+        "HF_HUB_DISABLE_XET": "1",  # a plain download: the xet accelerator sometimes hangs
         "HF_HUB_DOWNLOAD_TIMEOUT": "60",
     }.items():
         os.environ.setdefault(name, value)
 
 
 # --------------------------------------------------------------------------- #
-# Распознавание речи (Whisper)
+# Speech recognition (Whisper)
 # --------------------------------------------------------------------------- #
 
 
@@ -67,7 +67,7 @@ class ModelSpec:
     name: str
     repo: str
     folder: str
-    megabytes: int  # сколько скачивается
+    megabytes: int  # how much is downloaded
 
 
 WHISPER: dict[str, ModelSpec] = {
@@ -93,7 +93,7 @@ _WHISPER_FILES = [
 
 
 def _why_download(what: str, folder: Path) -> None:
-    """Пишет в журнал, кто и почему решил качать модель — чтобы найти лишние скачивания."""
+    """Writes to the log who decided to download a model and why, to find needless downloads."""
     import sys
     import traceback
 
@@ -107,7 +107,7 @@ def _why_download(what: str, folder: Path) -> None:
     print(f"[models] {line}", file=sys.stderr)
     traceback.print_stack(file=sys.stderr)
     sys.stderr.flush()
-    try:  # отдельный журнал: его не перекрывают другие сообщения
+    try:  # a log of its own, so that other messages do not bury it
         from .paths import log_dir
 
         with open(log_dir() / "models.log", "a", encoding="utf-8") as out:
@@ -117,8 +117,8 @@ def _why_download(what: str, folder: Path) -> None:
 
 
 def _big_model_file(folder: Path, min_size: int) -> bool:
-    """Ищет большой model.bin тремя способами: проверки файлов изредка
-    ошибаются, а лишнее скачивание — это гигабайты."""
+    """Looks for the big model.bin in three ways: the checks of files are sometimes wrong,
+    and a needless download means gigabytes."""
     import time
 
     for attempt in range(8):
@@ -138,8 +138,8 @@ def _big_model_file(folder: Path, min_size: int) -> bool:
 
 
 def _complete(folder: Path, min_size: int = 50_000_000) -> bool:
-    """Модель на месте, даже если отметка .ok потерялась: большой model.bin и
-    рядом словарь (без него распознавание не запустится)."""
+    """The model is in place even if the .ok mark got lost: the big model.bin with the
+    vocabulary next to it (without that the recognition does not start)."""
     if not _big_model_file(folder, min_size) or not _present(folder / "tokenizer.json"):
         return False
     try:
@@ -151,13 +151,13 @@ def _complete(folder: Path, min_size: int = 50_000_000) -> bool:
 
 
 def _to_download(spec: ModelSpec) -> int:
-    """Сколько МБ скачается при первом использовании; 0 — модель уже есть.
-    Быстрая проверка для подсказок в окне, без повторов."""
+    """How many MB will be downloaded at the first use; 0: the model is already there.
+    A quick check for the hints in the window, without repeats."""
     return 0 if (models_dir() / spec.folder / "model.bin").is_file() else spec.megabytes
 
 
 def _check_space(folder: Path, megabytes: int) -> None:
-    """Место на диске лучше проверить до скачивания, а не посреди него."""
+    """It is better to check the free disk space before the download than in the middle of it."""
     partial = sum(p.stat().st_size for p in folder.rglob("*.incomplete"))
     free = shutil.disk_usage(folder).free / 1e6
     if free + partial / 1e6 < megabytes + 100:
@@ -185,7 +185,7 @@ def _fetch_model(spec: ModelSpec, files: list[str], progress: Progress | None) -
         )
     except DownloadError:
         raise
-    except Exception as exc:  # сеть, диск, сервер
+    except Exception as exc:  # network, disk, server
         raise DownloadError(_explain(exc)) from exc
     if not (folder / "model.bin").is_file() or not (folder / "tokenizer.json").is_file():
         raise DownloadError(T("Модель скачалась не полностью", "The model was not downloaded completely"))
@@ -206,14 +206,14 @@ def whisper_to_download(quality: str) -> int:
 
 
 def ensure_whisper(quality: str, progress: Progress | None = None) -> Path:
-    """Возвращает папку с моделью, при необходимости скачивая её."""
+    """Returns the folder with the model and downloads it if needed."""
     if whisper_ready(quality):
         return whisper_dir(quality)
     return _fetch_model(WHISPER[quality], _WHISPER_FILES, progress)
 
 
 # --------------------------------------------------------------------------- #
-# Перевод (NLLB, Meta) — «Точно» и «Быстро»
+# Translation (NLLB, Meta): "Accurate" and "Fast"
 # --------------------------------------------------------------------------- #
 
 TRANSLATORS: dict[str, ModelSpec] = {
@@ -245,7 +245,7 @@ def translator_to_download(quality: str) -> int:
 
 
 def ensure_translator(quality: str, progress: Progress | None = None) -> Path:
-    """Папка с моделью перевода; скачивает её при первом использовании."""
+    """The folder with the translation model; downloads it at the first use."""
     if translator_ready(quality):
         return translator_dir(quality)
     return _fetch_model(TRANSLATORS[quality], _TRANSLATOR_FILES, progress)
@@ -260,21 +260,21 @@ class _Null:
 
 
 def _reporting_tqdm(progress: Progress | None):
-    """Класс-индикатор для huggingface_hub, который вместо консоли зовёт progress."""
+    """A progress bar class for huggingface_hub that calls progress instead of using the console."""
     from huggingface_hub.utils import tqdm as hf_tqdm
 
     class Reporter(hf_tqdm):
         def __init__(self, *args, **kwargs):
-            # Нас интересует только счётчик байтов, записанных на диск.
+            # Only the counter of bytes written to the disk matters here.
             name = kwargs.get("name") or ""
             self._bytes_bar = (
                 kwargs.get("unit") == "B" and name == "huggingface_hub.snapshot_download"
             )
-            kwargs["disable"] = False  # иначе tqdm не ведёт счёт
+            kwargs["disable"] = False  # otherwise tqdm does not count
             kwargs["file"] = _Null()
             super().__init__(*args, **kwargs)
 
-        def display(self, *args, **kwargs):  # noqa: D401 - вместо вывода в консоль
+        def display(self, *args, **kwargs):  # noqa: D401 - instead of writing to the console
             if progress is not None and getattr(self, "_bytes_bar", False):
                 progress(int(self.n or 0), int(self.total or 0))
             return True
@@ -283,7 +283,7 @@ def _reporting_tqdm(progress: Progress | None):
 
 
 # --------------------------------------------------------------------------- #
-# Разделение по говорящим
+# Telling the speakers apart
 # --------------------------------------------------------------------------- #
 
 _RELEASES = "https://github.com/k2-fsa/sherpa-onnx/releases/download"
@@ -292,9 +292,9 @@ SEGMENTATION_ARCHIVE = "sherpa-onnx-pyannote-segmentation-3-0.tar.bz2"
 SEGMENTATION_URL = f"{_RELEASES}/speaker-segmentation-models/{SEGMENTATION_ARCHIVE}"
 SEGMENTATION_FILE = "pyannote-segmentation-3-0.onnx"
 
-# Модель голосовых отпечатков. Из четырёх проверенных только она и ещё одна
-# чисто различали голоса; у этой разрыв «свой/чужой» оказался самым широким.
-# В названии тега релиза у авторов опечатка («recongition») — так и должно быть.
+# The model of voiceprints. Of the four that were tried, only this one and one more
+# told the voices apart cleanly; this one had the widest gap between "same" and "other".
+# The authors have a typo in the tag of the release ("recongition"): it must stay so.
 EMBEDDING_FILE = "nemo_en_titanet_large.onnx"
 EMBEDDING_BASE_URL = f"{_RELEASES}/speaker-recongition-models"
 
@@ -311,7 +311,7 @@ def diarization_ready() -> bool:
 
 
 def ensure_diarization(progress: Progress | None = None) -> tuple[Path, Path]:
-    """Возвращает пути (модель сегментации, модель голосовых отпечатков)."""
+    """Returns the paths (segmentation model, voiceprint model)."""
     folder = diarization_dir()
     segmentation = folder / SEGMENTATION_FILE
     embedding = folder / EMBEDDING_FILE
@@ -331,7 +331,7 @@ def ensure_diarization(progress: Progress | None = None) -> tuple[Path, Path]:
 
 
 def download(url: str, dest: Path, progress: Progress | None = None) -> Path:
-    """Скачивает файл целиком; недокачанный файл на месте назначения не остаётся."""
+    """Downloads the whole file; an unfinished one is never left at the destination."""
     dest.parent.mkdir(parents=True, exist_ok=True)
     part = dest.with_name(dest.name + ".part")
     try:

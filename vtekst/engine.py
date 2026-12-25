@@ -1,4 +1,4 @@
-"""Распознавание речи (Whisper через faster-whisper)."""
+"""Speech recognition (Whisper through faster-whisper)."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ _dlls_added = False
 
 
 def _add_cuda_dlls() -> None:
-    """Подсказывает Windows, где лежат библиотеки NVIDIA из пакетов nvidia-*."""
+    """Tells Windows where the NVIDIA libraries from the nvidia-* packages are."""
     global _dlls_added
     if _dlls_added or os.name != "nt":
         return
@@ -30,8 +30,8 @@ def _add_cuda_dlls() -> None:
 
 
 def gpu_ready() -> bool:
-    """Есть видеокарта NVIDIA и библиотеки для неё. Без библиотек карту не считаем:
-    при установке выбрали «только процессор», и это не ошибка."""
+    """There is an NVIDIA graphics card and the libraries for it. Without the libraries the card
+    does not count: "processor only" was chosen at the installation, and that is no mistake."""
     _add_cuda_dlls()
     import ctranslate2
 
@@ -40,10 +40,10 @@ def gpu_ready() -> bool:
     return ctranslate2.get_cuda_device_count() > 0
 
 
-# Сколько видеопамяти (МБ) нужно модели в каждом формате. Замерено на длинной
-# записи, с запасом около 0,8 ГБ. Полный формат (float16) берём,
-# только когда места много: если память кончается, Windows не выдаёт ошибку, а
-# начинает подкачку, и распознавание замедляется в разы.
+# How much video memory (MB) the model needs in each format. Measured on a long
+# recording, with about 0.8 GB to spare. The full format (float16) is taken only when
+# there is plenty of room: if the memory runs out, Windows gives no error but starts
+# swapping, and the recognition becomes several times slower.
 _VRAM_NEEDED = {
     "accurate": {"float16": 6000, "int8_float16": 3300},
     "fast": {"float16": 4500, "int8_float16": 1900},
@@ -51,14 +51,14 @@ _VRAM_NEEDED = {
 
 
 def free_vram_mb() -> int | None:
-    """Свободная видеопамять первой видеокарты NVIDIA; None — узнать не удалось."""
+    """Free video memory of the first NVIDIA card; None if it could not be found out."""
     try:
         output = subprocess.run(
             ["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
             capture_output=True,
             text=True,
             timeout=10,
-            creationflags=0x08000000 if os.name == "nt" else 0,  # без окна консоли
+            creationflags=0x08000000 if os.name == "nt" else 0,  # no console window
         ).stdout
         return int(output.strip().splitlines()[0])
     except (OSError, ValueError, IndexError, subprocess.SubprocessError):
@@ -66,7 +66,7 @@ def free_vram_mb() -> int | None:
 
 
 def plan_attempts(quality: str, gpu_present: bool, free_mb: int | None) -> list[tuple[str, str]]:
-    """В каком порядке пробовать: (устройство, формат модели)."""
+    """What to try and in which order: (device, format of the model)."""
     attempts: list[tuple[str, str]] = []
     if gpu_present:
         needed = _VRAM_NEEDED[quality]
@@ -81,36 +81,36 @@ def plan_attempts(quality: str, gpu_present: bool, free_mb: int | None) -> list[
     return attempts
 
 
-# Сколько видеопамяти (МБ) добавляет каждый кусок в одновременной обработке.
-# Замерено: точная модель ~380, быстрая ~145 на кусок.
+# How much video memory (MB) every chunk processed at the same time adds.
+# Measured: ~380 per chunk for the accurate model, ~145 for the fast one.
 _VRAM_PER_ITEM = {"accurate": 400, "fast": 160}
 _VRAM_MARGIN = 700
 _MAX_BATCH = 8
 
 
 def batch_size_for(quality: str, device: str, free_mb: int | None) -> int:
-    """Сколько 30-секундных кусков распознавать одновременно."""
+    """How many 30-second chunks to recognize at the same time."""
     if device != "cuda":
         return 4
     if free_mb is None:
-        return 2  # не знаем, сколько памяти свободно, — осторожно
+        return 2  # the free memory is unknown, so be careful
     fits = (free_mb - _VRAM_MARGIN) // _VRAM_PER_ITEM.get(quality, 400)
     return int(max(1, min(_MAX_BATCH, fits)))
 
 
 class Recognizer:
-    """Держит загруженную модель между файлами, чтобы не грузить её каждый раз."""
+    """Keeps the loaded model between files, so that it is not loaded every time."""
 
     def __init__(self) -> None:
         self._model = None
         self._quality: str | None = None
         self.device = "cpu"
         self.compute_type = "int8"
-        self.gpu_present = False  # есть ли видеокарта NVIDIA, готовая к работе
-        self.gpu_error = ""  # почему она не заработала; пусто — не хватило свободной памяти
+        self.gpu_present = False  # is there an NVIDIA graphics card ready to work
+        self.gpu_error = ""  # why it did not work; empty: not enough free memory
 
     def unload(self) -> None:
-        """Освобождает видеопамять (перед переводом)."""
+        """Frees the video memory (before a translation)."""
         if self._model is not None:
             self._model = None
             self._quality = None
@@ -119,10 +119,10 @@ class Recognizer:
             gc.collect()
 
     def load(self, quality: str, on_download: models.Progress | None = None) -> str:
-        """Загружает модель нужного качества. Возвращает «cuda» или «cpu»."""
+        """Loads the model of the given quality. Returns "cuda" or "cpu"."""
         if self._model is not None and self._quality == quality:
             return self.device
-        self._model = None  # освобождаем память до загрузки следующей модели
+        self._model = None  # free the memory before the next model is loaded
         folder = models.ensure_whisper(quality, on_download)
 
         self.gpu_present, self.gpu_error = gpu_ready(), ""
@@ -141,13 +141,13 @@ class Recognizer:
                     compute_type=compute_type,
                     cpu_threads=max(2, (os.cpu_count() or 4) // 2),
                 )
-                # Секунда тишины: библиотеки видеокарты подгружаются только при
-                # первом расчёте, и ошибку лучше увидеть сейчас, а не на записи.
+                # A second of silence: the libraries of the graphics card are loaded only at the
+                # first calculation, and it is better to see an error now than during a recording.
                 warmup, _ = model.transcribe(
                     np.zeros(SAMPLE_RATE, dtype=np.float32), language="en", beam_size=1
                 )
                 list(warmup)
-            except Exception as exc:  # нет библиотек CUDA, не хватает видеопамяти
+            except Exception as exc:  # no CUDA libraries, not enough video memory
                 last_error = exc
                 if device == "cuda" and "out of memory" not in str(exc).lower():
                     self.gpu_error = str(exc)
@@ -167,18 +167,18 @@ class Recognizer:
         on_segment: Callable[[float, float, str], None] | None = None,
         on_progress: Callable[[float], None] | None = None,
     ) -> tuple[list[Word], str, float]:
-        """Возвращает слова с временем, язык записи и уверенность в языке."""
+        """Returns the words with their times, the language and how sure the model is of it."""
         if self._model is None:
             raise RuntimeError("The model is not loaded")
         from faster_whisper import BatchedInferencePipeline
 
         duration = len(audio) / SAMPLE_RATE
         free = free_vram_mb() if self.device == "cuda" else None
-        # Запись режется по паузам на куски до 30 секунд, и каждый кусок
-        # распознаётся отдельно, несколько за раз. Обычный режим выравнивает
-        # громкость по всей записи сразу: один резкий звук в середине — и модель
-        # пишет весь текст без точек и заглавных букв. Здесь у каждого куска своя
-        # громкость; заодно это в несколько раз быстрее.
+        # The recording is cut at pauses into chunks of up to 30 seconds, and every chunk is
+        # recognized on its own, several at a time. The usual mode levels the volume over the
+        # whole recording at once: one sharp sound in the middle, and the model writes the
+        # whole text without full stops and capital letters. Here every chunk has its own
+        # volume; it is also several times faster.
         segments, info = BatchedInferencePipeline(self._model).transcribe(
             audio,
             language=language,

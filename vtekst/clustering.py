@@ -1,14 +1,13 @@
-"""Группировка кусочков речи по голосу — сердце разделения по говорящим.
+"""Groups pieces of speech by voice: the heart of telling the speakers apart.
 
-На входе «кусочки»: короткие отрезки, на каждом из которых говорит один человек,
-и голосовой отпечаток каждого. На выходе — какой кусочек какому человеку
-принадлежит.
+The input is "pieces": short stretches with one person speaking in each, and the
+voiceprint of every piece. The output says which piece belongs to which person.
 
-Идея: самые похожие кусочки объединяются первыми. Объединённая группа длиннее,
-её отпечаток надёжнее, поэтому чем больше группа, тем строже порог похожести.
-Короткие остатки в конце уходят к самому похожему говорящему.
+The idea: the most similar pieces are joined first. A joined group is longer and its
+voiceprint is more reliable, so the bigger the group, the stricter the threshold.
+At the end, short leftovers go to the most similar speaker.
 
-Чистые функции без звука и моделей — их проверяют тесты.
+Pure functions without sound and models: the tests check them.
 """
 
 from __future__ import annotations
@@ -20,32 +19,32 @@ import numpy as np
 
 @dataclass
 class Fragment:
-    """Кусочек речи одного человека."""
+    """A piece of speech of one person."""
 
     id: int
-    duration: float  # сколько секунд звука ушло на отпечаток
-    vector: np.ndarray | None  # отпечаток единичной длины; None — звука слишком мало
+    duration: float  # how many seconds of sound went into the voiceprint
+    vector: np.ndarray | None  # a voiceprint of unit length; None: not enough sound
 
 
 @dataclass(frozen=True)
 class Params:
-    # Порог похожести зависит от длины меньшего из двух кусков: короткий кусок
-    # даёт шумный отпечаток, и тот же человек на нём похож на себя слабее.
+    # The similarity threshold depends on the length of the shorter piece: a short piece
+    # gives a noisy voiceprint, and the same person looks less like themselves in it.
     sim_long: float = 0.65
     sim_short: float = 0.50
     long_s: float = 8.0
     short_s: float = 2.0
-    # Остаток короче этого считается обрывком и уходит к самому похожему
-    # говорящему...
+    # A leftover shorter than this counts as a scrap and goes to the most similar
+    # speaker...
     absorb_below: float = 4.0
-    # ...кроме случая, когда он ни на кого не похож: тогда это отдельный человек,
-    # сказавший одну фразу.
+    # ...unless it is like nobody else: then it is a separate person who said
+    # a single phrase.
     keep_new_sim: float = 0.30
     keep_new_s: float = 2.5
 
 
 class _State:
-    """Группы в ходе объединения. Матрица похожести обновляется по одной строке."""
+    """The groups while they are being joined. The similarity matrix is updated row by row."""
 
     def __init__(self, fragments: list[Fragment]):
         self.members = [[f.id] for f in fragments]
@@ -64,7 +63,7 @@ class _State:
         return int(self.alive.sum())
 
     def merge_pair(self, i: int, j: int) -> tuple[int, int]:
-        """Объединяет две группы; меньшая вливается в большую."""
+        """Joins two groups; the smaller one goes into the bigger one."""
         keep, drop = (i, j) if self.duration[i] >= self.duration[j] else (j, i)
         self.members[keep] += self.members[drop]
         self.members[drop] = []
@@ -92,10 +91,10 @@ def _threshold(duration: np.ndarray, p: Params) -> np.ndarray:
 
 
 def _run(state: _State, p: Params, floor: int, auto: bool) -> None:
-    """floor — меньше стольких групп не оставлять (число говорящих задано вручную)."""
-    # 1. Объединяем самые похожие пары, пока похожесть выше порога.
-    # «allowed» — похожести, прошедшие порог; после каждого объединения
-    # пересчитывается только строка новой группы.
+    """floor: never leave fewer groups than this (the number of speakers was set by hand)."""
+    # 1. Join the most similar pairs while the similarity is above the threshold.
+    # "allowed" holds the similarities that passed it; after every join only the row
+    # of the new group is calculated again.
     shorter = np.minimum.outer(state.duration, state.duration)
     allowed = np.where(state.sims >= _threshold(shorter, p), state.sims, -np.inf)
     while state.count > floor:
@@ -110,9 +109,9 @@ def _run(state: _State, p: Params, floor: int, auto: bool) -> None:
         allowed[drop, :] = -np.inf
         allowed[:, drop] = -np.inf
 
-    # 2. Короткие остатки отдаём самому похожему говорящему. В длинной записи
-    # «коротким» считается и то, что меньше 3% всей речи: так выглядят
-    # смех, междометия и перебивания.
+    # 2. Give the short leftovers to the most similar speaker. In a long recording
+    # anything below 3% of all speech counts as short too: this is what laughter,
+    # interjections and interruptions look like.
     limit = max(p.absorb_below, 0.03 * float(state.duration[state.alive].sum()))
     while state.count > floor:
         moved = False
@@ -122,7 +121,7 @@ def _run(state: _State, p: Params, floor: int, auto: bool) -> None:
             target = int(np.argmax(state.sims[k]))
             distinct = state.sims[k, target] < p.keep_new_sim
             if auto and distinct and state.duration[k] >= p.keep_new_s:
-                continue  # ни на кого не похож — отдельный человек
+                continue  # like nobody else: a separate person
             state.merge_pair(target, k)
             moved = True
             break
@@ -135,10 +134,10 @@ def group_fragments(
     num_speakers: int | None = None,
     params: Params = Params(),
 ) -> dict[int, int]:
-    """Возвращает: номер кусочка → номер говорящего (0 — кто говорил больше всех).
+    """Returns: index of the piece → number of the speaker (0 is the one who spoke most).
 
-    num_speakers=None — число говорящих определяется само. Кусочки без отпечатка
-    в ответ не попадают: их пристраивают по соседству во времени.
+    num_speakers=None: the number of speakers is worked out automatically. Pieces without
+    a voiceprint are left out: they are placed later, by their neighbors in time.
     """
     usable = [f for f in fragments if f.vector is not None]
     if not usable:
@@ -149,8 +148,8 @@ def group_fragments(
         _run(state, params, floor=1, auto=True)
     else:
         _run(state, params, floor=num_speakers, auto=False)
-        # Групп осталось больше, чем людей. Если есть явно похожая пара — это
-        # один человек; иначе самая маленькая группа уходит к ближайшей.
+        # More groups are left than people. If there is a pair that is clearly alike, it is
+        # one person; otherwise the smallest group goes to the nearest one.
         while state.count > num_speakers:
             i, j = state.most_similar()
             if state.sims[i, j] < params.sim_short:

@@ -1,17 +1,17 @@
-"""Разделение по говорящим: кто и когда говорил.
+"""Telling the speakers apart: who spoke and when.
 
-Конвейер из трёх шагов:
+There are three steps:
 
-1. Модель сегментации (pyannote segmentation 3.0) смотрит запись окнами по
-   10 секунд и для каждого окна отмечает, когда говорит «первый», «второй» и
-   «третий» человек в этом окне. Кто из них кто в масштабе всей записи, она не
-   знает — это «местные» говорящие.
-2. Для каждого местного говорящего считается голосовой отпечаток.
-3. Отпечатки группируются (см. clustering.py) — так местные говорящие
-   становятся настоящими.
+1. The segmentation model (pyannote segmentation 3.0) goes through the recording in
+   windows of 10 seconds and marks when the "first", the "second" and the "third"
+   person of each window speaks. It does not know who they are in the recording as a
+   whole: these are "local" speakers.
+2. A voiceprint is calculated for every local speaker.
+3. The voiceprints are grouped (see clustering.py): this turns the local speakers into
+   real ones.
 
-Окна идут с шагом 5 секунд, и от каждого берётся середина: там модель видит
-контекст с обеих сторон и ошибается реже.
+The windows go in steps of 5 seconds, and only the middle of each is used: there the
+model sees the context on both sides and makes fewer mistakes.
 """
 
 from __future__ import annotations
@@ -26,15 +26,15 @@ from .audio import SAMPLE_RATE
 from .clustering import Fragment, Params, group_fragments
 from .merge import Turn
 
-WINDOW = 160_000  # 10 секунд
-STEP = 80_000  # 5 секунд
-HOP = 270  # один кадр модели — 270 отсчётов (~17 мс)
-FRAME_OFFSET = 360  # середина «поля зрения» первого кадра
+WINDOW = 160_000  # 10 seconds
+STEP = 80_000  # 5 seconds
+HOP = 270  # one frame of the model is 270 samples (~17 ms)
+FRAME_OFFSET = 360  # the middle of what the first frame "sees"
 FRAMES = 589
 LOCAL_SPEAKERS = 3
 
-# Модель выдаёт один из семи вариантов на кадр: тишина, один из трёх говорящих
-# или пара говорящих одновременно.
+# The model gives one of seven answers per frame: silence, one of three speakers
+# or a pair of speakers at the same time.
 _POWERSET = np.array(
     [
         [0, 0, 0],
@@ -48,20 +48,20 @@ _POWERSET = np.array(
     dtype=bool,
 )
 
-MIN_ACTIVE_S = 0.25  # короче — считаем шумом
-MIN_EMBED_S = 1.0  # столько чистой речи нужно для надёжного отпечатка
+MIN_ACTIVE_S = 0.25  # anything shorter counts as noise
+MIN_EMBED_S = 1.0  # a reliable voiceprint needs this much clean speech
 MIN_WEAK_EMBED_S = 0.5
-MERGE_GAP_S = 0.5  # паузу короче этого внутри реплики не считаем концом реплики
+MERGE_GAP_S = 0.5  # a pause shorter than this does not end the turn
 
 
 @dataclass
 class Unit:
-    """Местный говорящий одного окна."""
+    """A local speaker of one window."""
 
     window: int
     local: int
-    runs: list[tuple[float, float]]  # его речь в «своей» части окна, в секундах записи
-    duration: float = 0.0  # сколько звука ушло на отпечаток
+    runs: list[tuple[float, float]]  # their speech in the window's "own" part, in seconds of the recording
+    duration: float = 0.0  # how much sound went into the voiceprint
     vector: np.ndarray | None = None
 
 
@@ -72,7 +72,7 @@ class Units:
 
 
 def _runs(mask: np.ndarray) -> list[tuple[int, int]]:
-    """Непрерывные участки True: [начало, конец) в кадрах."""
+    """Unbroken stretches of True: [start, end) in frames."""
     if not mask.any():
         return []
     padded = np.concatenate(([False], mask, [False]))
@@ -85,7 +85,7 @@ def _frame_to_sample(frame: int) -> int:
 
 
 def _local_activity(session, padded: np.ndarray, starts: list[int], on_progress) -> np.ndarray:
-    """Для каждого окна: кадры × местные говорящие, True — говорит."""
+    """For every window: frames × local speakers, True means speaking."""
     name = session.get_inputs()[0].name
     out = np.zeros((len(starts), FRAMES, LOCAL_SPEAKERS), dtype=bool)
     batch = 16
@@ -107,9 +107,9 @@ def extract_units(
     threads: int = 4,
     on_progress: Callable[[float], None] | None = None,
 ) -> Units:
-    """Шаги 1 и 2: местные говорящие и их голосовые отпечатки."""
-    # Порядок импорта важен: sherpa-onnx несёт свою копию onnxruntime.dll, и
-    # «большой» onnxruntime должен загрузиться первым.
+    """Steps 1 and 2: the local speakers and their voiceprints."""
+    # The order of the imports matters: sherpa-onnx brings its own copy of
+    # onnxruntime.dll, and the "big" onnxruntime must be loaded first.
     import onnxruntime as ort
     import sherpa_onnx
 
@@ -144,7 +144,7 @@ def extract_units(
         keep_lo = 0 if k == 0 else (WINDOW - STEP) // 2
         keep_hi = WINDOW if k == count - 1 else (WINDOW + STEP) // 2
         kept = (frame_samples >= keep_lo) & (frame_samples < keep_hi)
-        # Кадры за концом записи — это дописанная тишина.
+        # Frames after the end of the recording are silence that was added.
         kept &= start + frame_samples < total
         alone = activity[k].sum(axis=1) == 1
         for local in range(LOCAL_SPEAKERS):
@@ -159,8 +159,8 @@ def extract_units(
             if not runs or sum(e - s for s, e in runs) < MIN_ACTIVE_S:
                 continue
             unit = Unit(k, local, runs)
-            # Отпечаток считаем по всей речи этого человека в окне, а не только
-            # по середине: чем больше звука, тем он точнее.
+            # The voiceprint uses all speech of this person in the window, not only the middle:
+            # the more sound, the more accurate it is.
             for mask, minimum in ((active & alone, MIN_EMBED_S), (active, MIN_WEAK_EMBED_S)):
                 pieces = [
                     padded[start + _frame_to_sample(a) : start + _frame_to_sample(b)]
@@ -194,7 +194,7 @@ def resolve(
     num_speakers: int | None = None,
     params: Params = Params(),
 ) -> list[Turn]:
-    """Шаг 3: местные говорящие → настоящие, и готовая лента «кто когда говорил»."""
+    """Step 3: local speakers → real ones, and the finished timeline of who spoke when."""
     fragments = [Fragment(i, u.duration, u.vector) for i, u in enumerate(units.units)]
     mapping = group_fragments(fragments, num_speakers, params)
 
@@ -209,7 +209,7 @@ def resolve(
     if not labelled:
         return []
 
-    # Обрывки без отпечатка (междометия вроде «угу») отдаём тому, кто говорил рядом.
+    # Scraps without a voiceprint (interjections like "uh-huh") go to whoever spoke nearby.
     labelled.sort(key=lambda t: t.start)
     for start, end in orphans:
         nearest = min(labelled, key=lambda t: max(t.start - end, start - t.end, 0.0))

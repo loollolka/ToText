@@ -1,7 +1,7 @@
-"""Скачивание звука по ссылке: YouTube и сотни других сайтов (через yt-dlp).
+"""Downloads the sound from a link: YouTube and hundreds of other sites (through yt-dlp).
 
-Качается только звуковая дорожка — это быстрее и меньше места. Видео для
-расшифровки не нужно, а проигрыватель под текстом играет этот же звук.
+Only the sound track is downloaded: it is faster and takes less space. The video is not
+needed for a transcript, and the player under the text plays this same sound.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from urllib.parse import urlparse
 from .i18n import T
 from .paths import tmp_dir
 
-Progress = Callable[[int, int], None]  # скачано байт, всего байт (0 — неизвестно)
+Progress = Callable[[int, int], None]  # bytes downloaded, bytes in all (0: unknown)
 
 
 def update_hint() -> str:
@@ -28,7 +28,7 @@ def update_hint() -> str:
 
 
 class LinkError(RuntimeError):
-    """Ссылку не получилось скачать; сообщение показывается пользователю."""
+    """The link could not be downloaded; the message is shown to the user."""
 
 
 @dataclass
@@ -42,17 +42,17 @@ _LINK = re.compile(r"^https?://[^\s/?#]+\.[^\s/?#]+\S*$", re.IGNORECASE)
 
 
 def is_link(text: str) -> bool:
-    """Похоже ли это на ссылку на страницу в интернете."""
+    """Does this look like a link to a web page?"""
     return bool(_LINK.match(text.strip()))
 
 
 def find_links(text: str) -> list[str]:
-    """Все ссылки из вставленного текста — по одной на строку или через пробел."""
+    """All links from a pasted text: one per line or separated by spaces."""
     return [part for part in text.split() if is_link(part)]
 
 
 def host_of(url: str) -> str:
-    """youtube.com — для подписи источника."""
+    """youtube.com, for the caption of the source."""
     host = urlparse(url).netloc.lower()
     for prefix in ("www.", "m.", "music."):
         if host.startswith(prefix):
@@ -61,7 +61,7 @@ def host_of(url: str) -> str:
 
 
 def short_link(url: str) -> str:
-    """Короткая подпись ссылки, пока название видео ещё неизвестно."""
+    """A short caption of a link while the title of the video is not known yet."""
     parsed = urlparse(url)
     tail = parsed.path.rstrip("/")
     if parsed.query:
@@ -70,7 +70,7 @@ def short_link(url: str) -> str:
 
 
 def safe_filename(title: str, limit: int = 120) -> str:
-    """Название видео, пригодное для имени файла в Windows."""
+    """The title of a video, fit for a file name in Windows."""
     name = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', " ", title)
     name = " ".join(name.split()).strip(" .")
     reserved = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(10)), *(f"LPT{i}" for i in range(10))}
@@ -80,7 +80,7 @@ def safe_filename(title: str, limit: int = 120) -> str:
 
 
 def explain(message: str) -> str:
-    """Понятное объяснение ошибки загрузчика."""
+    """An understandable explanation of a downloader error."""
     text = message.replace("ERROR: ", "").strip()
     lowered = text.lower()
     rules = [
@@ -119,7 +119,7 @@ def explain(message: str) -> str:
 
 
 class _Quiet:
-    """Загрузчик пишет предупреждения в журнал работы, а не в окно."""
+    """The downloader writes its warnings to the log and not to the window."""
 
     def debug(self, message: str) -> None:
         pass
@@ -135,7 +135,7 @@ class _Quiet:
 
 
 def _deno_path() -> str | None:
-    """Движок JavaScript: без него YouTube отдаёт не все форматы."""
+    """A JavaScript engine: without it YouTube does not offer all formats."""
     try:
         from deno import find_deno_bin
 
@@ -145,7 +145,7 @@ def _deno_path() -> str | None:
 
 
 def download(url: str, folder: Path, name: str, on_progress: Progress | None = None) -> Fetched:
-    """Скачивает звук по ссылке в folder/name.<расширение>."""
+    """Downloads the sound from a link to folder/name.<extension>."""
     import yt_dlp
     from yt_dlp.utils import DownloadError
 
@@ -161,7 +161,7 @@ def download(url: str, folder: Path, name: str, on_progress: Progress | None = N
 
     folder.mkdir(parents=True, exist_ok=True)
     params = {
-        "format": "bestaudio/best",  # только звук; если отдельного нет — файл целиком
+        "format": "bestaudio/best",  # sound only; if there is no separate one, the whole file
         "outtmpl": str(folder / f"{name}.%(ext)s"),
         "noplaylist": True,
         "quiet": True,
@@ -172,7 +172,7 @@ def download(url: str, folder: Path, name: str, on_progress: Progress | None = N
         "retries": 3,
         "fragment_retries": 3,
         "socket_timeout": 30,
-        "cachedir": str(tmp_dir() / "yt-dlp"),  # всё своё — в папке данных программы
+        "cachedir": str(tmp_dir() / "yt-dlp"),  # everything of ours stays in the data folder of the program
     }
     deno = _deno_path()
     if deno:
@@ -197,7 +197,7 @@ def download(url: str, folder: Path, name: str, on_progress: Progress | None = N
         raise
     except DownloadError as exc:
         raise LinkError(explain(str(exc))) from exc
-    except Exception as exc:  # сбой самого загрузчика или сети
+    except Exception as exc:  # a failure of the downloader itself or of the network
         raise LinkError(explain(f"{exc.__class__.__name__}: {exc}")) from exc
 
     downloads = info.get("requested_downloads") or []
@@ -213,7 +213,7 @@ def download(url: str, folder: Path, name: str, on_progress: Progress | None = N
 
 
 # --------------------------------------------------------------------------- #
-# Уже скачанное: та же ссылка повторно не качается (файлы живут 3 дня)
+# Already downloaded: the same link is not downloaded again (files are kept for 3 days)
 # --------------------------------------------------------------------------- #
 
 KEEP_DAYS = 3
@@ -259,7 +259,7 @@ def remember(url: str, fetched: Fetched) -> None:
 
 
 def prune(folder: Path) -> None:
-    """Убирает недокачанное и то, что скачано больше KEEP_DAYS дней назад."""
+    """Removes unfinished downloads and whatever was downloaded more than KEEP_DAYS days ago."""
     import time
 
     limit = time.time() - KEEP_DAYS * 86400

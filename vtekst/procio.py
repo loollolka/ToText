@@ -1,13 +1,13 @@
-"""Общение между процессами программы.
+"""How the processes of the program talk to each other.
 
-Окно запускает обработчик, обработчик — разделение по говорящим. Дочерний
-процесс пишет события в свой стандартный вывод, по строке JSON на событие.
+The window starts the worker, and the worker starts the process that tells the speakers
+apart. A child process writes events to its standard output, one line of JSON per event.
 
-Стандартный ввод нарочно не используется. В Windows, пока один поток процесса
-ждёт данных из входного канала, загрузка библиотек в других потоках того же
-процесса зависает намертво — так повисает, например, numpy. Поэтому задания обработчик
-берёт из файла очереди, а «умри вместе с родителем» обеспечивает сама Windows
-(см. die_with_us).
+The standard input is not used on purpose. In Windows, while one thread of a process
+waits for data from an input pipe, loading libraries in the other threads of the same
+process hangs for good: this happens with numpy, for example. So the worker takes its
+jobs from a queue file, and "die together with the parent" is done by Windows itself
+(see die_with_us).
 """
 
 from __future__ import annotations
@@ -24,10 +24,10 @@ CREATE_NO_WINDOW = 0x08000000
 
 
 def claim_stdout() -> TextIO:
-    """Забирает стандартный вывод под события.
+    """Takes over the standard output for the events.
 
-    Всё, что библиотеки вздумают напечатать в stdout, после этого уходит в
-    stderr и не портит поток событий.
+    Whatever the libraries decide to print to stdout goes to stderr after this and does not
+    spoil the stream of events.
     """
     channel = os.fdopen(os.dup(1), "w", encoding="utf-8", newline="\n")
     os.dup2(2, 1)
@@ -48,11 +48,11 @@ def make_emitter(channel: TextIO) -> Callable[..., None]:
 
 
 def python_executable() -> str:
-    """Чем запускать дочерние процессы: pythonw.exe.
+    """What starts the child processes: pythonw.exe.
 
-    У него нет консоли, поэтому при запуске из окна на экране не мелькает
-    чёрное окно. Стандартный вывод при этом работает, потому что мы сами
-    передаём дочернему процессу каналы.
+    It has no console, so no black window flashes on the screen when it is started from
+    the window. The standard output still works because we pass the pipes to the child
+    process ourselves.
     """
     current = Path(sys.executable)
     windowed = current.with_name("pythonw.exe")
@@ -63,11 +63,11 @@ _job = None
 
 
 def die_with_us(pid: int) -> bool:
-    """Привязывает дочерний процесс к нашему: когда наш завершится — как угодно,
-    хоть аварийно, — Windows сама завершит и дочерний.
+    """Ties a child process to ours: when ours ends, in any way, even in a crash, Windows
+    ends the child too.
 
-    Механизм — «объект задания» с флагом KILL_ON_JOB_CLOSE: задание живёт, пока
-    мы держим его открытым, а держим мы его до самой смерти процесса.
+    It is done with a "job object" with the flag KILL_ON_JOB_CLOSE: the job lives while we
+    keep it open, and we keep it open until the very end of the process.
     """
     if os.name != "nt":
         return False

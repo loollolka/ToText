@@ -5,11 +5,11 @@ def test_language_by_letters():
     assert guess_language("Привіт, як справи? Їжак і ґанок.") == "uk"
     assert guess_language("Привет, как дела? Это объём.") == "ru"
     assert guess_language("Hello, how are you?") == "en"
-    assert guess_language("Ну, так.", hint="uk") == "uk"  # по тексту не понять — верим подсказке
+    assert guess_language("Ну, так.", hint="uk") == "uk"  # the text does not tell, so the hint decides
     assert guess_language("Ну, так.") == "ru"
-    assert guess_language("Ну що, домовились.") == "uk"  # «що» — украинское слово
+    assert guess_language("Ну що, домовились.") == "uk"  # "що" is a Ukrainian word
     assert guess_language("Да, конечно, договорились.") == "ru"
-    assert guess_language("Я з'їв п'ять яблук") == "uk"  # апостроф внутри слова
+    assert guess_language("Я з'їв п'ять яблук") == "uk"  # an apostrophe inside a word
     assert guess_language("Він мені сказав, що буде пізно.") == "uk"
     assert guess_language("12:30 — 15%") is None
 
@@ -22,7 +22,7 @@ def test_sentences_are_split_but_abbreviations_survive_mostly():
 
 def test_mixed_speech_only_foreign_sentences_are_translated():
     layout, jobs = plan(["Ну що, домовились. Да, конечно, договорились."], target="ru")
-    assert jobs == [("Ну що, домовились.", "uk")]  # русская фраза остаётся как есть
+    assert jobs == [("Ну що, домовились.", "uk")]  # the Russian phrase stays as it is
     result = assemble(layout, ["Ну что, договорились."])
     assert result == ["Ну что, договорились. Да, конечно, договорились."]
 
@@ -58,5 +58,5 @@ def test_dash_added_by_the_model_is_removed():
     from vtekst.translate import tidy
 
     assert tidy("Yes, of course.", "- Да, конечно.") == "Да, конечно."
-    assert tidy("— Ну что?", "— Ну що?") == "— Ну що?"  # в оригинале тире было — оставляем
+    assert tidy("— Ну что?", "— Ну що?") == "— Ну що?"  # the original had a dash, so it stays
     assert tidy("Hello.", "  Привет.  ") == "Привет."

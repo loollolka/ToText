@@ -194,6 +194,6 @@ def test_clock_parsing():
     assert parse_clock("90") == 90
     assert parse_clock(" 1:05,5 ") == 65.5
     assert parse_clock("") is None
-    assert parse_clock("5:75") is None  # минут и секунд не бывает больше 59
+    assert parse_clock("5:75") is None  # minutes and seconds never go above 59
     assert parse_clock("пять") is None
     assert parse_clock("1:2:3:4") is None

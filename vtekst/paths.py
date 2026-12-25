@@ -1,11 +1,11 @@
-"""Где программа хранит свои данные.
+"""Where the program keeps its data.
 
-Всё тяжёлое (библиотеки, модели) лежит в одной папке пользователя с коротким
-путём, а не рядом с кодом: так папку с программой можно переносить куда угодно,
-и длинный путь к ней ничего не ломает.
+Everything big (libraries, models) is in one folder of the user with a short path and
+not next to the code: this way the folder with the program can be moved anywhere, and
+a long path to it breaks nothing.
 
-Другую папку данных задаёт переменная окружения TOTEXT_DATA. Её понимает и
-ToText.exe; нужна она для проверок, чтобы не трогать настоящие настройки.
+The environment variable TOTEXT_DATA sets another data folder. ToText.exe understands
+it too; it is there for checks, so that the real settings are not touched.
 """
 
 from __future__ import annotations
@@ -15,12 +15,12 @@ from pathlib import Path
 
 APP_DIR_NAME = "VTekst"
 
-# Папка с кодом программы (там, где лежит run.pyw).
+# The folder with the code of the program (where run.pyw is).
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 
 
 def custom_data() -> bool:
-    """Папку данных задали вручную — значит, это не обычная установка."""
+    """The data folder was set by hand, so this is not a normal installation."""
     return bool(os.environ.get("TOTEXT_DATA"))
 
 
@@ -53,7 +53,7 @@ def log_dir() -> Path:
 
 
 def downloads_dir() -> Path:
-    """Звук, скачанный по ссылкам. Хранится 3 дня, лишнее убирается при запуске."""
+    """Sound downloaded from links. It is kept for 3 days, old files are removed at the start."""
     return _sub("downloads")
 
 
@@ -62,13 +62,13 @@ def settings_file() -> Path:
 
 
 def launcher_exe() -> Path:
-    """ToText.exe рядом с кодом. В исходниках его нет, пока не запущен build.cmd."""
+    """ToText.exe next to the code. The sources do not have it until build.cmd is run."""
     return PROJECT_DIR / "ToText.exe"
 
 
 def remember_program_folder() -> None:
-    """Записывает, где лежит программа: по этой записи её находит копия ToText.exe
-    из другого места (например, с рабочего стола)."""
+    """Writes down where the program is: a copy of ToText.exe in another place (for example
+    on the desktop) finds it by this record."""
     try:
         (app_dir() / "program_folder.txt").write_text(str(PROJECT_DIR), encoding="utf-8")
     except OSError:

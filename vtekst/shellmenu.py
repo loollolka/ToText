@@ -1,12 +1,13 @@
-"""Пункт «Конвертировать в txt» в меню правой кнопки Проводника.
+"""The item "Convert to txt" in the right-click menu of Explorer.
 
-Сам не появляется: его включают галочкой в окне первого запуска или в меню «⋯».
-Записывается только для текущего пользователя (HKEY_CURRENT_USER) и только для
-тех типов файлов, которые программа умеет читать. Команда пункта запускает
-программу с выбранным файлом; если программа уже открыта, файл попадает в неё.
+It never appears by itself: it is turned on with a checkbox in the window of the first
+start or in the "⋯" menu. It is written only for the current user (HKEY_CURRENT_USER)
+and only for the types of files that the program can read. The command of the item
+starts the program with the chosen file; if the program is already open, the file goes
+there.
 
-В Windows 11 пункт находится в «Показать дополнительные параметры» (или сразу
-по Shift + правая кнопка): в короткое меню обычная программа попасть не может.
+In Windows 11 the item is under "Show more options" (or right away with Shift + right
+click): an ordinary program cannot get into the short menu.
 """
 
 from __future__ import annotations
@@ -32,12 +33,12 @@ def _command() -> str:
     exe = launcher_exe()
     if exe.is_file():
         return f'"{exe}" "%1"'
-    pythonw = Path(sys.executable).with_name("pythonw.exe")  # запуск из исходников
+    pythonw = Path(sys.executable).with_name("pythonw.exe")  # started from the sources
     return f'"{pythonw}" -E "{PROJECT_DIR / "run.pyw"}" "%1"'
 
 
 def _icon() -> Path:
-    bundled = PROJECT_DIR / "vtekst" / "assets" / "vtekst.ico"  # все размеры, от 16 до 256
+    bundled = PROJECT_DIR / "vtekst" / "assets" / "vtekst.ico"  # all sizes, from 16 to 256
     if bundled.is_file():
         return bundled
     path = app_dir() / "vtekst.ico"
@@ -58,7 +59,7 @@ def install() -> None:
         with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, _verb_key(extension)) as key:
             winreg.SetValueEx(key, None, 0, winreg.REG_SZ, title())
             winreg.SetValueEx(key, "Icon", 0, winreg.REG_SZ, icon)
-            # Разрешает выбрать сразу несколько файлов: каждый придёт в программу.
+            # Lets several files be chosen at once: every one of them comes to the program.
             winreg.SetValueEx(key, "MultiSelectModel", 0, winreg.REG_SZ, "Player")
         with winreg.CreateKeyEx(
             winreg.HKEY_CURRENT_USER, _verb_key(extension) + r"\command"
@@ -80,8 +81,8 @@ def uninstall() -> None:
         own = (_verb_key(extension) + r"\command", _verb_key(extension))
         shared = (rf"{_BASE}\{extension}\shell", rf"{_BASE}\{extension}")
         for path in (*own, *shared):
-            # Свои ключи удаляем всегда, общие — только если в них ничего не
-            # осталось: там могут быть пункты и настройки других программ.
+            # Our own keys are always deleted, the shared ones only if nothing is left in them:
+            # they may hold items and settings of other programs.
             if path in shared and not _is_empty(path):
                 continue
             try:
@@ -103,8 +104,8 @@ def installed() -> bool:
 
 
 def refresh() -> None:
-    """Чинит уже включённый пункт: папку с программой перенесли или сменили язык.
-    Если пункта нет, ничего не записывает."""
+    """Repairs an item that is already on: the folder with the program was moved or the
+    language was changed. If there is no item, nothing is written."""
     if not installed():
         return
     key = _verb_key(_PROBE)

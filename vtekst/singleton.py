@@ -1,7 +1,7 @@
-"""Одно окно на всех: второй запуск передаёт свои файлы первому и завершается.
+"""One window for all: a second start hands its files to the first one and ends.
 
-Нужно для меню правой кнопки: Проводник запускает программу заново на каждый
-выбранный файл, а файлы должны собраться в одном окне.
+The right-click menu needs this: Explorer starts the program anew for every chosen
+file, and the files have to come together in one window.
 """
 
 from __future__ import annotations
@@ -18,19 +18,19 @@ from .paths import app_dir, custom_data
 
 
 class SingleInstance(QObject):
-    received = Signal(list)  # пути, которые прислал другой запуск
+    received = Signal(list)  # the paths sent by another start
 
     def __init__(self, parent: QObject | None = None):
         super().__init__(parent)
         self._name = f"vtekst-{getpass.getuser()}"
-        if custom_data():  # проверочная копия не должна перехватывать файлы обычной
+        if custom_data():  # a copy for checks must not take the files of the normal one
             self._name += "-" + hashlib.sha256(str(app_dir()).lower().encode("utf-8")).hexdigest()[:12]
         self._lock = QLockFile(str(app_dir() / "instance.lock"))
-        self._lock.setStaleLockTime(0)  # замок снимается, только когда процесс умер
+        self._lock.setStaleLockTime(0)  # the lock is released only when the process is dead
         self._server: QLocalServer | None = None
 
     def acquire(self) -> bool:
-        """True — мы первые и главные. False — программа уже открыта."""
+        """True: we are the first and the main one. False: the program is already open."""
         if not self._lock.tryLock(0):
             return False
         QLocalServer.removeServer(self._name)
@@ -41,7 +41,7 @@ class SingleInstance(QObject):
         return True
 
     def send(self, paths: list[str], timeout: float = 10.0) -> bool:
-        """Передаёт пути главному окну. Оно может ещё запускаться — ждём."""
+        """Hands the paths to the main window. It may still be starting, so this waits."""
         payload = json.dumps(paths, ensure_ascii=False).encode("utf-8")
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:

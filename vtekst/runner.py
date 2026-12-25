@@ -1,4 +1,4 @@
-"""Запускает фоновый обработчик и переводит его события в сигналы для окна."""
+"""Starts the background worker and turns its events into signals for the window."""
 
 from __future__ import annotations
 
@@ -18,19 +18,19 @@ log = logging.getLogger(__name__)
 
 
 class Runner(QObject):
-    """Очередь заданий и процесс, который их выполняет.
+    """The queue of jobs and the process that does them.
 
-    Обработчик сам берёт задания из файла очереди по порядку. Отмена — это
-    завершение процесса: так она срабатывает мгновенно на любом этапе.
+    The worker takes the jobs from the queue file itself, one after another. To cancel means
+    to end the process: this works at once at any stage.
     """
 
-    started = Signal(str)  # обработчик взялся за задание
-    progress = Signal(str, str, float, object, object)  # id, этап, доля, скачано, всего
-    segment = Signal(str, float, float, str)  # id, начало, конец, текст
-    finished = Signal(str, dict)  # id, результат
-    failed = Signal(str, str)  # id, сообщение
-    source = Signal(str, str, str)  # id, путь к скачанному звуку, название
-    idle = Signal()  # очередь закончилась или обработку остановили
+    started = Signal(str)  # the worker took up a job
+    progress = Signal(str, str, float, object, object)  # id, stage, share, downloaded, total
+    segment = Signal(str, float, float, str)  # id, start, end, text
+    finished = Signal(str, dict)  # id, result
+    failed = Signal(str, str)  # id, message
+    source = Signal(str, str, str)  # id, path to the downloaded sound, title
+    idle = Signal()  # the queue is over or the work was stopped
 
     def __init__(self, parent: QObject | None = None):
         super().__init__(parent)
@@ -58,7 +58,7 @@ class Runner(QObject):
             self._start()
 
     def remove(self, job_id: str) -> None:
-        """Убирает задание; если оно выполняется прямо сейчас — прерывает его."""
+        """Removes a job; if it is being done right now, interrupts it."""
         self._jobs = [job for job in self._jobs if job["id"] != job_id]
         self._write_queue()
         if self._current == job_id and self._process is not None:
@@ -66,7 +66,7 @@ class Runner(QObject):
             self._restart()
 
     def stop(self) -> None:
-        """Останавливает всё: и текущее задание, и очередь."""
+        """Stops everything: the current job and the queue."""
         self._jobs = []
         self._current = None
         self._write_queue()
@@ -84,8 +84,8 @@ class Runner(QObject):
         data = json.dumps({"jobs": self._jobs}, ensure_ascii=False)
         temporary = self._queue_file.with_suffix(".tmp")
         temporary.write_text(data, encoding="utf-8")
-        # Обработчик может читать очередь именно сейчас, и тогда Windows не даёт
-        # подменить файл. Чтение занимает миллисекунды — ждём и пробуем снова.
+        # The worker may be reading the queue right now, and then Windows does not let us
+        # replace the file. Reading takes milliseconds: wait and try again.
         for _ in range(40):
             try:
                 os.replace(temporary, self._queue_file)
@@ -105,7 +105,7 @@ class Runner(QObject):
         process.setWorkingDirectory(str(PROJECT_DIR))
         environment = QProcessEnvironment.systemEnvironment()
         environment.insert("PYTHONUTF8", "1")
-        environment.insert(ENVIRONMENT, language())  # сообщения — на языке окна
+        environment.insert(ENVIRONMENT, language())  # messages in the language of the window
         process.setProcessEnvironment(environment)
         process.setStandardErrorFile(
             str(log_dir() / "worker.log"), QIODevice.OpenModeFlag.Append
@@ -182,7 +182,7 @@ class Runner(QObject):
         remove_audio_leftovers()
         crashed, self._current = self._current, None
         if crashed is not None:
-            # Обработчик умер посреди задания (например, не хватило памяти).
+            # The worker died in the middle of a job (for example, it ran out of memory).
             self._jobs = [job for job in self._jobs if job["id"] != crashed]
             self._write_queue()
             self.failed.emit(
@@ -193,7 +193,7 @@ class Runner(QObject):
                   "close heavy programs or choose the Fast quality"),
             )
         if self._jobs:
-            self._start()  # задания добавили, пока обработчик завершался
+            self._start()  # jobs were added while the worker was ending
         else:
             self.idle.emit()
 
@@ -209,9 +209,9 @@ class Runner(QObject):
 
 
 def remove_audio_leftovers() -> None:
-    """Удаляет звук, который обработчик не успел убрать за собой, потому что его
-    остановили. Обработчик у окна один, так что после его остановки этот звук
-    уже никому не нужен."""
+    """Deletes the sound that the worker could not clean up because it was stopped.
+    A window has only one worker, so once it has stopped nobody needs this sound
+    any more."""
     partial = [*downloads_dir().glob("*.part"), *downloads_dir().glob("*.ytdl")]
     for leftover in [*tmp_dir().glob("*.f32"), *partial]:
         try:

@@ -1,9 +1,9 @@
-"""Отдельный процесс для разделения по говорящим.
+"""A separate process that tells the speakers apart.
 
-Запускается обработчиком: python -m vtekst.diarize_proc <звук.f32> <число|0> <потоки>
+Started by the worker: python -m vtekst.diarize_proc <sound.f32> <number|0> <threads>
 
-Отдельный процесс нужен, чтобы разделение (на процессоре) шло одновременно с
-распознаванием речи (на видеокарте) и не мешало ему.
+It is a separate process so that this work (on the processor) goes on at the same time
+as the speech recognition (on the graphics card) and does not get in its way.
 """
 
 from __future__ import annotations

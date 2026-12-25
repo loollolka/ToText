@@ -1,4 +1,4 @@
-"""Склейка: слова из распознавания + «кто когда говорил» → реплики по ролям."""
+"""Merging: the recognized words + "who spoke when" → utterances with their speakers."""
 
 from __future__ import annotations
 
@@ -10,12 +10,12 @@ from typing import Sequence
 class Word:
     start: float
     end: float
-    text: str  # как выдаёт распознавание: с пробелом в начале и знаками препинания
+    text: str  # as the recognition gives it: with a space in front and punctuation marks
 
 
 @dataclass(frozen=True)
 class Turn:
-    """Отрезок, на котором говорит один человек."""
+    """A stretch where one person speaks."""
 
     start: float
     end: float
@@ -24,19 +24,19 @@ class Turn:
 
 @dataclass
 class Utterance:
-    """Абзац итогового текста."""
+    """A paragraph of the finished text."""
 
     start: float
     end: float
     speaker: int | None
     text: str
-    first: int = 0  # слова абзаца — words[first:last]
+    first: int = 0  # the words of the paragraph are words[first:last]
     last: int = 0
 
 
 @dataclass
 class Cue:
-    """Один субтитр."""
+    """One subtitle."""
 
     start: float
     end: float
@@ -47,8 +47,8 @@ class Cue:
 _SENTENCE_END = (".", "!", "?", "…", "。", "！", "？")
 _CLOSERS = "\"'»”’)]}"
 
-PHRASE_GAP = 0.8  # пауза, после которой фраза считается законченной
-DOMINANT_SHARE = 0.65  # доля фразы, при которой она целиком отдаётся одному говорящему
+PHRASE_GAP = 0.8  # a pause after which a phrase counts as finished
+DOMINANT_SHARE = 0.65  # with this share of a phrase a speaker gets the whole phrase
 PARAGRAPH_CHARS = 700
 PARAGRAPH_PAUSE = 2.0
 
@@ -62,14 +62,14 @@ def _duration(word: Word) -> float:
 
 
 # --------------------------------------------------------------------------- #
-# Кто произнёс каждое слово
+# Who said each word
 # --------------------------------------------------------------------------- #
 
 
 def assign_word_speakers(words: Sequence[Word], turns: Sequence[Turn]) -> list[int | None]:
-    """Каждому слову — говорящий, чей отрезок перекрывает его сильнее всего.
+    """Gives every word the speaker whose stretch overlaps it most.
 
-    Слово, не попавшее ни в один отрезок, получает ближайшего по времени говорящего.
+    A word outside all stretches gets the speaker who is nearest in time.
     """
     if not turns:
         return [None] * len(words)
@@ -92,9 +92,9 @@ def assign_word_speakers(words: Sequence[Word], turns: Sequence[Turn]) -> list[i
                 overlap[turns[j].speaker] = overlap.get(turns[j].speaker, 0.0) + shared
             j += 1
         if overlap:
-            # Когда слово целиком попадает на двоих сразу (голоса наложились),
-            # оно достаётся тому, кто в записи говорит больше: распознавание
-            # слышит главный голос, а не фон.
+            # When a word falls on two people at once (the voices overlap), it goes to the one
+            # who speaks more in the recording: the recognition hears the main voice
+            # and not the background.
             result.append(max(overlap, key=lambda s: (round(overlap[s], 2), talk.get(s, 0.0))))
             continue
         nearest = min(
@@ -106,7 +106,7 @@ def assign_word_speakers(words: Sequence[Word], turns: Sequence[Turn]) -> list[i
 
 
 def _phrases(words: Sequence[Word]) -> list[tuple[int, int]]:
-    """Границы фраз [начало, конец): по концу предложения или по паузе."""
+    """The bounds of the phrases [start, end): at the end of a sentence or at a pause."""
     bounds: list[tuple[int, int]] = []
     begin = 0
     for i, word in enumerate(words):
@@ -127,11 +127,11 @@ def _majority(words: Sequence[Word], speakers: Sequence[int | None], a: int, b: 
 
 
 def smooth_speakers(words: Sequence[Word], speakers: Sequence[int | None]) -> list[int | None]:
-    """Убирает «дребезг» на границах реплик.
+    """Removes the "jitter" at the borders between speakers.
 
-    Говорящие почти всегда меняются между фразами, а не посреди слова, поэтому
-    фраза целиком отдаётся тому, кто произнёс её большую часть. Если во фразе
-    честно два говорящих, она делится в одном месте.
+    Speakers almost always change between phrases and not in the middle of a word, so the
+    whole phrase goes to the one who said most of it. If a phrase really has two speakers,
+    it is split in one place.
     """
     result = list(speakers)
     for a, b in _phrases(words):
@@ -140,7 +140,7 @@ def smooth_speakers(words: Sequence[Word], speakers: Sequence[int | None]) -> li
             for i in range(a, b):
                 result[i] = best
             continue
-        # Ищем одну точку смены говорящего внутри фразы.
+        # Look for a single point inside the phrase where the speaker changes.
         split_at, split_score, left_s, right_s = None, 0.0, best, best
         for k in range(a + 2, b - 1):
             ls, lw, _ = _majority(words, speakers, a, k)
@@ -159,7 +159,7 @@ def smooth_speakers(words: Sequence[Word], speakers: Sequence[int | None]) -> li
 
 
 def renumber(speakers: Sequence[int | None]) -> list[int | None]:
-    """Нумерует говорящих по порядку появления: кто заговорил первым — тот 0."""
+    """Numbers the speakers in the order they appear: whoever spoke first is 0."""
     mapping: dict[int, int] = {}
     out: list[int | None] = []
     for speaker in speakers:
@@ -173,7 +173,7 @@ def renumber(speakers: Sequence[int | None]) -> list[int | None]:
 
 
 # --------------------------------------------------------------------------- #
-# Абзацы и субтитры
+# Paragraphs and subtitles
 # --------------------------------------------------------------------------- #
 
 
@@ -184,7 +184,7 @@ def _join(words: Sequence[Word]) -> str:
 def build_utterances(
     words: Sequence[Word], speakers: Sequence[int | None]
 ) -> list[Utterance]:
-    """Абзацы: новый при смене говорящего, после долгой паузы или когда абзац длинный."""
+    """Paragraphs: a new one when the speaker changes, after a long pause or when it gets long."""
     result: list[Utterance] = []
     current: list[Word] = []
     begin = 0
@@ -204,8 +204,8 @@ def build_utterances(
             same_speaker = speakers[i] == speakers[i - 1]
             previous = words[i - 1]
             pause = word.start - previous.end
-            # Абзац рвём на конце предложения; если знаков препинания нет
-            # (так бывает в неразборчивых записях) — на заметной паузе.
+            # A paragraph is broken at the end of a sentence; if there are no punctuation marks
+            # (as in recordings that are hard to make out), at a noticeable pause.
             good_place = _ends_sentence(previous.text) or pause >= PHRASE_GAP
             too_long = length >= PARAGRAPH_CHARS
             runaway = length >= 2 * PARAGRAPH_CHARS and pause >= 0.25
@@ -228,7 +228,7 @@ def build_cues(
     max_gap: float = 1.0,
     stretch: bool = True,
 ) -> list[Cue]:
-    """Субтитры: короткие куски, которые не рвутся посреди чужой реплики."""
+    """Subtitles: short pieces, and none of them mixes the words of two speakers."""
     result: list[Cue] = []
     current: list[Word] = []
     length = 0
@@ -262,8 +262,8 @@ def build_cues(
 
 
 def _stretch_short(cues: list[Cue]) -> None:
-    """Слишком короткий субтитр не успевают прочитать: тянем его до секунды,
-    если следующий не начинается раньше."""
+    """A subtitle that is too short cannot be read in time: stretch it to a second
+    unless the next one starts earlier."""
     for i, cue in enumerate(cues):
         limit = cues[i + 1].start - 0.05 if i + 1 < len(cues) else cue.start + 1.0
         if cue.end - cue.start < 1.0:
@@ -271,7 +271,7 @@ def _stretch_short(cues: list[Cue]) -> None:
 
 
 def _paragraph_words(utterance: Utterance, words: Sequence[Word]) -> tuple[list[Word], bool]:
-    """Слова абзаца со временем и признак, что время у слов настоящее."""
+    """The words of a paragraph with their times, and whether these times are real."""
     original = list(words[utterance.first : utterance.last])
     if original and _join(original) == utterance.text:
         return original, True
@@ -293,22 +293,22 @@ def _paragraph_words(utterance: Utterance, words: Sequence[Word]) -> tuple[list[
 
 
 def utterance_words(utterance: Utterance, words: Sequence[Word]) -> list[Word]:
-    """Слова абзаца со временем.
+    """The words of a paragraph with their times.
 
-    Если текст абзаца правили вручную, время раздаётся заново: слово в слово,
-    когда число слов не изменилось (обычная правка опечатки), иначе — по длине
-    слов в пределах абзаца.
+    If the text of the paragraph was edited by hand, the times are given out again: word for
+    word when the number of words is the same (a typo was corrected), otherwise by
+    the length of the words within the paragraph.
     """
     return _paragraph_words(utterance, words)[0]
 
 
 def cues_for(utterances: Sequence[Utterance], words: Sequence[Word]) -> list[Cue]:
-    """Субтитры по абзацам — с учётом ручных правок текста и говорящих."""
+    """Subtitles made from the paragraphs, with the manual corrections of text and speakers."""
     cues: list[Cue] = []
     for utterance in utterances:
         own, exact = _paragraph_words(utterance, words)
-        # У переписанного абзаца время слов приблизительное, поэтому режем его
-        # только по длине строки, а не по длительности.
+        # In a rewritten paragraph the times of the words are approximate, so it is cut
+        # only by the length of the line and not by duration.
         limit = 7.0 if exact else float("inf")
         cues.extend(
             build_cues(own, [utterance.speaker] * len(own), max_duration=limit, stretch=False)
@@ -322,11 +322,11 @@ class Transcript:
     words: list[Word]
     utterances: list[Utterance]
     cues: list[Cue]
-    speakers: int  # сколько разных говорящих
+    speakers: int  # how many different speakers
 
 
 def combine(words: Sequence[Word], turns: Sequence[Turn]) -> Transcript:
-    """Полный путь: слова и отрезки говорящих → абзацы и субтитры."""
+    """The whole way: words and stretches of speakers → paragraphs and subtitles."""
     words = [w for w in words if w.text.strip()]
     speakers = assign_word_speakers(words, turns)
     if turns:

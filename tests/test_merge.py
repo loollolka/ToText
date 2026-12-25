@@ -14,7 +14,7 @@ from vtekst.merge import (
 
 
 def words_from(text: str, start: float = 0.0, step: float = 0.4) -> list[Word]:
-    """Слова подряд, по step секунд каждое."""
+    """Words in a row, step seconds each."""
     out, t = [], start
     for token in text.split():
         out.append(Word(t, t + step * 0.9, " " + token))
@@ -75,7 +75,7 @@ def test_cues_respect_length_and_speaker():
     cues = build_cues(words, speakers)
     assert all(len(c.text) <= 84 for c in cues)
     assert all(c.end - c.start <= 7.0 + 1e-6 for c in cues)
-    # ни один субтитр не смешивает двух говорящих
+    # no subtitle mixes two speakers
     assert sum(c.speaker == 0 for c in cues) and sum(c.speaker == 1 for c in cues)
     assert " ".join(c.text for c in cues).split() == ["слово"] * 40
 
@@ -132,7 +132,7 @@ def test_render_srt_names_speaker_once_per_turn():
 
 
 def test_unpunctuated_speech_still_breaks_into_paragraphs():
-    # 400 слов без единой точки, с паузой в секунду после каждых двадцати
+    # 400 words without a single full stop, with a pause of a second after every twenty
     words, t = [], 0.0
     for i in range(400):
         words.append(Word(t, t + 0.3, " слово"))
@@ -190,14 +190,14 @@ def test_deleted_paragraph_disappears_from_subtitles():
 
 
 def test_old_results_without_word_ranges_still_render():
-    # результат без слов (как у файла, обработанного прошлой версией)
+    # a result without words (as in a file processed by the previous version)
     paragraph = Utterance(1.0, 3.0, 0, "Текст без слов")
     cues = cues_for([paragraph], [])
     assert cues and cues[0].text == "Текст без слов"
 
 
 def test_rewritten_short_paragraph_stays_one_subtitle():
-    # длинный по времени абзац переписали коротким текстом — субтитр один
+    # a paragraph that lasts long was rewritten with a short text: one subtitle
     words = [Word(i * 1.5, i * 1.5 + 1.2, f" слово{i}") for i in range(12)]
     t = combine(words, [])
     t.utterances[0].text = "Короткая правка"
@@ -206,7 +206,7 @@ def test_rewritten_short_paragraph_stays_one_subtitle():
 
 
 def test_overlapping_background_voice_does_not_take_main_speakers_words():
-    # Главный голос говорит много; фоновый «накрывает» конец записи целиком.
+    # The main voice speaks a lot; the one in the background "covers" the whole end.
     words = words_from("И это всё что можно сказать.", start=16.5, step=0.3)
     turns = [Turn(1.3, 14.0, 0), Turn(14.1, 19.0, 1), Turn(16.8, 18.6, 0)]
     speakers = smooth_speakers(words, assign_word_speakers(words, turns))

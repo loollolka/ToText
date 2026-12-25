@@ -1,4 +1,4 @@
-"""Достаёт текст из документов: PDF, Word, PowerPoint, Excel и других."""
+"""Gets the text out of documents: PDF, Word, PowerPoint, Excel and others."""
 
 from __future__ import annotations
 
@@ -33,11 +33,11 @@ _IMAGES = {".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tif", ".tiff", ".webp", ".
 
 
 class DocumentError(RuntimeError):
-    """Из файла не получилось достать текст; сообщение показывается пользователю."""
+    """No text could be taken from the file; the message is shown to the user."""
 
 
 def kind_of(path: str | Path) -> str | None:
-    """«audio», «video», «document» или None, если тип файла не поддерживается."""
+    """Returns "audio", "video", "document" or None if this type of file is not supported."""
     suffix = Path(path).suffix.lower()
     if suffix in AUDIO_EXTENSIONS:
         return "audio"
@@ -68,7 +68,7 @@ def why_unsupported(path: str | Path) -> str:
 
 
 def extract_text(path: str | Path) -> tuple[str, str | None]:
-    """Возвращает (текст, примечание). Примечание — если текст получен не полностью."""
+    """Returns (text, note). There is a note if the text is not complete."""
     path = Path(path)
     suffix = path.suffix.lower()
     readers = {
@@ -102,7 +102,7 @@ def extract_text(path: str | Path) -> tuple[str, str | None]:
 
 
 def _tidy(text: str) -> str:
-    """Убирает хвостовые пробелы и лишние пустые строки."""
+    """Removes trailing spaces and extra empty lines."""
     lines = [line.rstrip() for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n")]
     out: list[str] = []
     blank = 0
@@ -129,7 +129,7 @@ def _decode(data: bytes) -> str:
 
 
 # --------------------------------------------------------------------------- #
-# Отдельные форматы
+# The formats, one by one
 # --------------------------------------------------------------------------- #
 
 
@@ -193,7 +193,7 @@ def _docx_table(table) -> str:
     for row in table.rows:
         cells: list[str] = []
         seen = set()
-        for cell in row.cells:  # объединённые ячейки приходят несколько раз
+        for cell in row.cells:  # merged cells come up several times
             if id(cell._tc) in seen:
                 continue
             seen.add(id(cell._tc))
@@ -206,7 +206,7 @@ def _pptx(path: Path) -> tuple[str, str | None]:
     from pptx import Presentation
 
     def shape_text(shape) -> list[str]:
-        if shape.shape_type == 6:  # группа фигур
+        if shape.shape_type == 6:  # a group of shapes
             return [t for inner in shape.shapes for t in shape_text(inner)]
         if getattr(shape, "has_table", False) and shape.has_table:
             return [

@@ -1,4 +1,4 @@
-"""Запуск окна программы."""
+"""Starts the window of the program."""
 
 from __future__ import annotations
 
@@ -38,8 +38,8 @@ def _setup_logging() -> None:
 
 
 def apply_qt_language(app) -> None:
-    """Стандартные кнопки и меню Qt («Да», «Нет», «Копировать») — на языке программы.
-    По-английски они и так, для русского нужен перевод из самого Qt."""
+    """The standard buttons and menus of Qt (Yes, No, Copy) in the language of the program.
+    They are in English anyway; Russian needs the translation that comes with Qt."""
     from PySide6.QtCore import QLibraryInfo, QLocale, QTranslator
 
     previous = getattr(app, "_qt_translator", None)
@@ -52,11 +52,11 @@ def apply_qt_language(app) -> None:
     translator = QTranslator(app)
     if translator.load(QLocale(QLocale.Language.Russian), "qtbase", "_", folder):
         app.installTranslator(translator)
-        app._qt_translator = translator  # не даём сборщику мусора его удалить
+        app._qt_translator = translator  # keeps the garbage collector from deleting it
 
 
 def create_application():
-    """Настроенное приложение Qt: общее для окна, картинок и проверок."""
+    """The Qt application with everything set up, for the window, the pictures and the checks."""
     from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QApplication
 
@@ -78,16 +78,16 @@ def create_application():
 
 
 def check_libraries() -> int:
-    """Загружает каждую большую библиотеку и печатает, что с ней не так.
-    Так ToText.exe проверяет установку: у окна программы нет консоли, и без
-    проверки было бы не видно, почему оно не открылось."""
+    """Loads every big library and prints what is wrong with it.
+    This is how ToText.exe checks the installation: the window has no console, and without
+    the check nobody would see why it did not open."""
     import importlib
 
     from .runtime import prepare_libraries
 
     prepare_libraries()
     failed = 0
-    # onnxruntime обязательно раньше sherpa_onnx, см. diarize.py
+    # onnxruntime must come before sherpa_onnx, see diarize.py
     for name in (
         "PySide6.QtWidgets", "PySide6.QtMultimedia", "numpy", "av", "ctranslate2", "onnxruntime",
         "sherpa_onnx", "tokenizers", "faster_whisper", "pypdfium2", "yt_dlp",
@@ -102,7 +102,7 @@ def check_libraries() -> int:
 
 def main() -> int:
     arguments = sys.argv[1:]
-    for name in ("PYTHONHOME", "PYTHONPATH"):  # настройки чужого Python сломали бы обработчик
+    for name in ("PYTHONHOME", "PYTHONPATH"):  # the settings of another Python would break the worker
         os.environ.pop(name, None)
     if "--check" in arguments:
         return check_libraries()
@@ -116,7 +116,7 @@ def main() -> int:
     paths = [arg for arg in arguments if not arg.startswith("-")]
 
     if os.name == "nt":
-        # Свой значок на панели задач вместо значка Python.
+        # Our own icon on the taskbar instead of the Python one.
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("VTekst.App")
     app = create_application()
 
@@ -125,7 +125,7 @@ def main() -> int:
     instance = SingleInstance()
     if not instance.acquire():
         if os.name == "nt":
-            # Разрешаем уже открытому окну выйти на передний план.
+            # Let the window that is already open come to the front.
             ctypes.windll.user32.AllowSetForegroundWindow(-1)
         delivered = instance.send(paths)
         logging.info("already open, sent %d paths (%s)", len(paths), "ok" if delivered else "failed")
@@ -133,8 +133,8 @@ def main() -> int:
 
     from .window import MainWindow
 
-    # Остатки прошлых запусков: очереди и звук прерванных обработок.
-    # Скачанное по ссылкам храним 3 дня: та же ссылка не будет качаться заново.
+    # Leftovers of earlier runs: queues and sound of interrupted jobs.
+    # Downloads from links are kept for 3 days, so the same link is not downloaded again.
     from .fetch import prune
 
     prune(downloads_dir())
@@ -147,10 +147,10 @@ def main() -> int:
     window = MainWindow()
     instance.received.connect(window.add_paths_and_raise)
     window.show()
-    if "--explorer-menu" in arguments:  # галочку поставили в окне первого запуска
+    if "--explorer-menu" in arguments:  # the box was ticked in the window of the first start
         window.set_context_menu(True)
     window.sync_context_menu()
-    remember_program_folder()  # заодно ToText.exe видит по этой записи, что окно открылось
+    remember_program_folder()  # this record also tells ToText.exe that the window has opened
     logging.info("window opened")
     if paths:
         window.add_paths(paths)

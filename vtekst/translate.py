@@ -1,9 +1,9 @@
-"""Перевод текста на этом компьютере — модель NLLB (Meta) через CTranslate2.
+"""Translation of text on this computer: the NLLB model (Meta) through CTranslate2.
 
-Переводится каждое предложение отдельно: если дать модели абзац целиком, она
-нередко теряет предложения. Язык определяется для каждого предложения, поэтому
-в смешанной речи (украинский вперемешку с русским) фразы, уже написанные на
-нужном языке, остаются как есть.
+Every sentence is translated on its own: given a whole paragraph, the model often loses
+sentences. The language is worked out for every sentence, so in mixed speech (Ukrainian
+together with Russian) the phrases that already are in the wanted language stay as they
+are.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from typing import Callable, Sequence
 
 from .i18n import T
 
-# Коды языков модели NLLB
+# Language codes of the NLLB model
 CODES = {
     "uk": "ukr_Cyrl",
     "ru": "rus_Cyrl",
@@ -28,12 +28,12 @@ CODES = {
     "cs": "ces_Latn",
     "tr": "tur_Latn",
 }
-TARGETS = ("ru", "uk", "en")  # на какие языки переводит программа
+TARGETS = ("ru", "uk", "en")  # the languages the program translates into
 NAMES = {"ru": "Русский", "uk": "Українська", "en": "English"}
 
 
 def target_title(language: str) -> str:
-    """Подпись в меню «Перевести»."""
+    """The caption in the "Translate" menu."""
     return {
         "ru": T("На русский", "Into Russian"),
         "uk": T("На украинский", "Into Ukrainian"),
@@ -47,7 +47,7 @@ _RUSSIAN = set("ыэъё")
 _LATIN_LANGUAGES = {"en", "pl", "de", "fr", "es", "it", "cs", "tr"}
 _SENTENCE_END = re.compile(r"(?<=[.!?…])\s+(?=[«\"“„(\[A-ZА-ЯЁІЇЄҐ0-9])")
 _WORD = re.compile(r"[a-zа-яёіїєґў'’ʼ]+")
-# Частые слова, по которым видно язык, когда особых букв во фразе нет.
+# Frequent words that show the language when a phrase has no special letters.
 _UK_WORDS = {
     "що", "це", "як", "але", "або", "від", "він", "вона", "вони", "мені", "дякую", "будь",
     "щоб", "коли", "цей", "ця", "ці", "його", "має", "буде", "зараз", "сьогодні", "чи",
@@ -65,7 +65,7 @@ _RU_WORDS = {
 
 
 def guess_language(text: str, hint: str | None = None) -> str | None:
-    """Язык текста: uk, ru, en (или подсказка, если по тексту не понять)."""
+    """The language of a text: uk, ru, en (or the hint if the text does not tell)."""
     lowered = text.lower()
     letters = [c for c in lowered if c.isalpha()]
     if not letters:
@@ -78,7 +78,7 @@ def guess_language(text: str, hint: str | None = None) -> str | None:
         return hint
     words = _WORD.findall(lowered)
     ukrainian = 2 * sum(c in _UKRAINIAN for c in letters) + sum(w in _UK_WORDS for w in words)
-    ukrainian += 2 * sum(1 for w in words if re.search(r"[а-яіїєґ]['’ʼ][а-яіїєґ]", w))  # м'ясо
+    ukrainian += 2 * sum(1 for w in words if re.search(r"[а-яіїєґ]['’ʼ][а-яіїєґ]", w))  # as in м'ясо
     russian = 2 * sum(c in _RUSSIAN for c in letters) + sum(w in _RU_WORDS for w in words)
     if ukrainian > russian:
         return "uk"
@@ -93,7 +93,7 @@ _DASHES = ("-", "—", "–")
 
 
 def tidy(source: str, translated: str) -> str:
-    """Убирает тире в начале, которое модель любит добавлять от себя."""
+    """Removes the dash at the start that the model likes to add on its own."""
     text = translated.strip()
     if text[:1] in _DASHES and source.lstrip()[:1] not in _DASHES:
         text = text[1:].lstrip()
@@ -105,7 +105,7 @@ def split_sentences(text: str) -> list[str]:
 
 
 class Translator:
-    """Загруженная модель перевода."""
+    """A loaded translation model."""
 
     def __init__(self, folder: Path, device: str, compute_type: str, threads: int = 4):
         import ctranslate2
@@ -124,10 +124,10 @@ class Translator:
         on_progress: Callable[[int], None] | None = None,
         batch: int = 16,
     ) -> list[str]:
-        """Переводит предложения: [(текст, язык), …] → [перевод, …]."""
+        """Translates sentences: [(text, language), …] → [translation, …]."""
         tokenizer = self._tokenizer
         results: list[str] = [""] * len(items)
-        # Похожие по длине предложения — в одну пачку: так быстрее.
+        # Sentences of similar length go into one batch: it is faster this way.
         order = sorted(range(len(items)), key=lambda i: len(items[i][0]))
         done = 0
         for begin in range(0, len(order), batch):
@@ -146,7 +146,7 @@ class Translator:
                 repetition_penalty=1.1,
             )
             for i, output in zip(chunk, outputs):
-                tokens = output.hypotheses[0][1:]  # первым идёт код языка
+                tokens = output.hypotheses[0][1:]  # the language code comes first
                 ids = [tokenizer.token_to_id(t) for t in tokens]
                 text = tokenizer.decode([x for x in ids if x is not None], skip_special_tokens=True)
                 results[i] = tidy(items[i][0], text)
@@ -157,10 +157,10 @@ class Translator:
 
 
 def plan(texts: Sequence[str], target: str, hint: str | None = None):
-    """Разбирает тексты на предложения и решает, какие из них переводить.
+    """Splits the texts into sentences and decides which of them to translate.
 
-    Возвращает (части, задания): части — для каждой строки каждого текста
-    список (предложение, номер задания или None); задания — (предложение, язык).
+    Returns (parts, jobs): parts has, for every line of every text, a list of
+    (sentence, number of the job or None); jobs is a list of (sentence, language).
     """
     jobs: list[tuple[str, str]] = []
     layout: list[list[list[tuple[str, int | None]]]] = []
@@ -172,7 +172,7 @@ def plan(texts: Sequence[str], target: str, hint: str | None = None):
             for sentence in split_sentences(line):
                 language = guess_language(sentence, line_hint)
                 if language is None or language == target or language not in CODES:
-                    parts.append((sentence, None))  # цифры, уже нужный язык и т. п.
+                    parts.append((sentence, None))  # numbers, already in the wanted language and so on
                 else:
                     parts.append((sentence, len(jobs)))
                     jobs.append((sentence, language))
@@ -182,7 +182,7 @@ def plan(texts: Sequence[str], target: str, hint: str | None = None):
 
 
 def assemble(layout, translated: Sequence[str]) -> list[str]:
-    """Собирает переведённые предложения обратно в тексты с теми же строками."""
+    """Puts the translated sentences back into texts with the same lines."""
     texts = []
     for lines in layout:
         out_lines = []
