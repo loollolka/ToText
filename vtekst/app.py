@@ -83,9 +83,9 @@ def check_libraries() -> int:
     проверки было бы не видно, почему оно не открылось."""
     import importlib
 
-    from .runtime import load_cpp_runtime
+    from .runtime import prepare_libraries
 
-    load_cpp_runtime()
+    prepare_libraries()
     failed = 0
     # onnxruntime обязательно раньше sherpa_onnx, см. diarize.py
     for name in (

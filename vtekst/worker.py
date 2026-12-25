@@ -32,7 +32,7 @@ from .i18n import T, load_language
 from .merge import Turn, Word, combine
 from .paths import PROJECT_DIR, downloads_dir, log_dir, tmp_dir
 from .procio import CREATE_NO_WINDOW, claim_stdout, die_with_us, make_emitter, python_executable
-from .runtime import load_cpp_runtime
+from .runtime import prepare_libraries
 
 DECODE_SHARE = 0.03  # какую долю полосы прогресса занимает чтение звука
 
@@ -467,7 +467,7 @@ def _read_queue(queue_file: str) -> list[dict]:
 def _prepare() -> None:
     """До первой загрузки больших библиотек: они читают это при импорте."""
     load_language()
-    load_cpp_runtime()
+    prepare_libraries()
     models.prepare_downloads()
 
 

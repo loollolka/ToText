@@ -184,9 +184,11 @@ namespace ToText
             string own = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
             if (IsProgram(own))
                 return own;
-            // A double click inside a zip unpacks only this one file into a temporary folder.
-            if (own.IndexOf("\\Temp\\", StringComparison.OrdinalIgnoreCase) >= 0
-                || own.IndexOf(".zip", StringComparison.OrdinalIgnoreCase) >= 0)
+            // A double click inside a zip unpacks only this one file into the temporary folder of the user.
+            string temporary = Path.GetFullPath(Path.GetTempPath()).TrimEnd('\\') + "\\";
+            if ((own + "\\").StartsWith(temporary, StringComparison.OrdinalIgnoreCase)
+                || own.IndexOf(".zip\\", StringComparison.OrdinalIgnoreCase) >= 0
+                || own.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
             {
                 insideZip = true;
                 return null;

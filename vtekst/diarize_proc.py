@@ -13,14 +13,14 @@ import traceback
 
 from .i18n import load_language
 from .procio import claim_stdout, make_emitter
-from .runtime import load_cpp_runtime
+from .runtime import prepare_libraries
 
 
 def main() -> int:
     emit = make_emitter(claim_stdout())
     try:
         load_language()
-        load_cpp_runtime()
+        prepare_libraries()
         pcm_path, speakers, threads = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
 
         import numpy as np

@@ -1,10 +1,12 @@
-"""Two things that the libraries expect from Windows and that a stranger's PC may lack.
+"""What has to be done before the big libraries are loaded.
 
 1. The Visual C++ runtime. ctranslate2 and onnxruntime need msvcp140.dll. A clean
    Windows does not have it: it comes with the "Visual C++ Redistributable" that
    other programs install, and an old copy of it makes these libraries crash.
    PySide6 brings the same files along, so the newer copy of the two is loaded first.
-2. The NVIDIA libraries. They are optional, see the "nvidia" extra in pyproject.toml.
+2. ONNX Runtime reports its use to Microsoft unless it is told not to (Privacy.md in
+   its folder). This program promises that nothing leaves the PC, so it is told.
+3. The NVIDIA libraries. They are optional, see the "nvidia" extra in pyproject.toml.
 """
 
 from __future__ import annotations
@@ -42,8 +44,13 @@ def _package_folder(name: str) -> Path | None:
     return Path(list(spec.submodule_search_locations)[0])
 
 
-def load_cpp_runtime() -> None:
-    """Call it before the first import of ctranslate2 or onnxruntime."""
+def prepare_libraries() -> None:
+    """Call it in every process before the first import of ctranslate2 or onnxruntime."""
+    os.environ["ORT_DISABLE_TELEMETRY"] = "1"
+    _load_cpp_runtime()
+
+
+def _load_cpp_runtime() -> None:
     if os.name != "nt":
         return
     kernel32 = ctypes.WinDLL("kernel32")
