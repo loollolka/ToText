@@ -253,8 +253,9 @@ class MainWindow(QMainWindow):
         else:
             self._show_selected()
         self._refresh_actions()
-        # Иначе фокус (с жёлтой рамкой) достаётся первой кнопке.
-        QTimer.singleShot(0, self.files.setFocus)
+        # Иначе фокус (с жёлтой рамкой) достаётся первой кнопке. Пустой список спрятан
+        # и фокус не примет, поэтому без файлов он у самого окна: там рамки нет.
+        QTimer.singleShot(0, (self.files if self._items else root).setFocus)
 
     def change_language(self, code: str) -> None:
         if code == language():
@@ -408,7 +409,7 @@ class MainWindow(QMainWindow):
         layout.addLayout(grid)
         layout.addSpacing(12)
 
-        self.timestamps = QCheckBox(T("Время у реплик", "Show the times"))
+        self.timestamps = QCheckBox(T("Время у реплик", "Timestamps"))
         self.timestamps.toggled.connect(self._render_selected)
         self.autosave = QCheckBox(T("Сохранять .txt рядом с файлом", "Save .txt next to the file"))
         self.autosave.setToolTip(T(
@@ -1057,8 +1058,8 @@ class MainWindow(QMainWindow):
     def _status_text(self, item: Item) -> tuple[str, str]:
         if item.state == "new":
             if item.start is not None or item.end is not None:
-                return T("ждёт запуска", "waiting") + f" · {range_label(item.start, item.end)}", ""
-            return T("ждёт запуска", "waiting for Convert"), ""
+                return T("ждёт запуска", "not started yet") + f" · {range_label(item.start, item.end)}", ""
+            return T("ждёт запуска", "not started yet"), ""
         if item.state == "queued":
             return T("в очереди", "in the queue"), ""
         if item.state == "running":
@@ -1258,13 +1259,13 @@ class MainWindow(QMainWindow):
         if item.state == "error":
             return T("Не получилось", "It did not work"), item.error
         if item.url:
-            title = T("Видео ждёт запуска", "The video is waiting to start")
+            title = T("Видео ждёт запуска", "Ready to convert")
             text = T(
                 "Выберите настройки слева и нажмите «Конвертировать» — звук скачается и расшифруется",
                 "Choose the settings on the left and press Convert: the sound is downloaded and transcribed",
             )
         else:
-            title = T("Файл ждёт запуска", "The file is waiting to start")
+            title = T("Файл ждёт запуска", "Ready to convert")
             text = T(
                 "Выберите настройки слева и нажмите «Конвертировать»",
                 "Choose the settings on the left and press Convert",
@@ -1273,7 +1274,7 @@ class MainWindow(QMainWindow):
         if size:  # гигабайты не должны начать качаться неожиданно
             text += "\n" + T(
                 f"Сначала один раз скачается модель речи для этого качества, {gigabytes(size)}",
-                f"First the speech model for this quality is downloaded, once: {gigabytes(size)}",
+                f"The speech model for this quality is downloaded first, one time only: {gigabytes(size)}",
             )
         return title, text
 

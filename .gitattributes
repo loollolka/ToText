@@ -1,4 +1,6 @@
-*.bat text eol=crlf
+# cmd.exe needs Windows line endings, also in the zip that GitHub makes from the sources
+*.cmd text eol=crlf
 *.exe binary
 *.ico binary
+*.jpg binary
 *.ttf binary

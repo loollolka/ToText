@@ -4,6 +4,7 @@ __pycache__/
 .venv/
 venv/
 shots/
-linkcheck/
+dist/
+/ToText.exe
 *.f32
 *.log
