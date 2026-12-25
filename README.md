@@ -44,7 +44,7 @@ The recordings, names and texts in the pictures are made up.
 
 ## Requirements
 
-- **Windows 10 (version 1809 or later) or 11, 64-bit.** PCs with an ARM processor are not supported.
+- **Windows 10 (version 1809 or later) or 11, 64-bit.** PCs with an ARM processor are not supported. If Smart App Control is on in Windows 11, it may block the program, because it has no paid signature, and then there is no "Run anyway".
 - **Free space on the disk**: about 3 GB for the processor and Fast, about 5 GB for an NVIDIA card and Fast, about 13 GB with every model.
 - **Memory**: with Fast on the processor the program needed 2 GB. Accurate needs more, this was not measured.
 - **Internet** for the first start, for the models and for links. After that, files are converted without it.
