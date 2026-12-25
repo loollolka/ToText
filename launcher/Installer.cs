@@ -20,7 +20,7 @@ namespace ToText
         public const string Cpu = "cpu", Nvidia = "nvidia";
 
         // Version 0.1 wrote no libraries.txt. This is its list of libraries, see LockId.
-        const string FirstVersion = "b866c20a496c9898";
+        const string FirstVersion = "5c2a1954f6b08b71";
 
         public LibraryState State;
         public string Variant; // cpu or nvidia; null if nothing is installed
@@ -100,6 +100,9 @@ namespace ToText
             }
         }
 
+        // The program itself, and the video downloader: that one is updated from the menu of the program.
+        static readonly List<string> NotCounted = new List<string> { "totext", "vtekst", "yt-dlp", "yt-dlp-ejs" };
+
         /// <summary>A short name for the list "library version" in uv.lock. It changes only when
         /// a new version of the program needs other libraries.</summary>
         public static string LockId()
@@ -115,7 +118,7 @@ namespace ToText
                     name = found.Groups[2].Value;
                 else if (name != null)
                 {
-                    if (name != "totext" && name != "vtekst") // the program itself
+                    if (!NotCounted.Contains(name))
                         list.Append(name).Append(' ').Append(found.Groups[2].Value).Append('\n');
                     name = null;
                 }

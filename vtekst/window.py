@@ -1937,8 +1937,7 @@ class MainWindow(QMainWindow):
         self._updater = _Updater(self)
         self._updater.finished.connect(self._downloader_updated)
         self._updater.start(
-            [uv, "pip", "install", "--no-config", "--no-cache", "--system-certs",
-             "--python", str(python), "--upgrade", "yt-dlp[default]"],
+            [uv, "pip", "install", "--python", str(python), "--upgrade", "yt-dlp[default]"],
             python,
         )
         QToolTip.showText(
@@ -2051,9 +2050,11 @@ class _Updater(QObject):
         def work() -> None:
             before = version()
             try:
+                # Переменные, а не ключи: старая версия uv незнакомый ключ не простит.
+                settings = {"UV_NO_CONFIG": "1", "UV_NO_CACHE": "1", "UV_SYSTEM_CERTS": "1"}
                 done = subprocess.run(
                     command, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                    timeout=600, creationflags=CREATE_NO_WINDOW,
+                    timeout=600, creationflags=CREATE_NO_WINDOW, env={**os.environ, **settings},
                 )
                 ok, output = done.returncode == 0, (done.stdout + done.stderr)[-4000:]
             except (OSError, subprocess.SubprocessError) as exc:
